@@ -10,6 +10,7 @@
 import axios from "axios";
 import _ from "lodash";
 import { elementLocale, getLocale } from "./i18n-setup";
+import { exportNotificationBody } from "./utils/exportNotification";
 /* eslint-disable */
 export default {
   name: "App",
@@ -199,22 +200,19 @@ export default {
       const data = payLoad.data || payLoad;
       
       if(data.notif_type == "global") {
-        console.log("APP: Showing notification with:", {
-          title: data.notif_title,
-          message: data.notif_message,
-          type: data.notif_message_type
-        });
-        
+        // An export finishes long after its request: the worker announces the file it wrote, and
+        // the notification has to carry the link, otherwise the only way to the file is the mail.
+        const exported = exportNotificationBody(data);
         try {
-          // Show notification toast
           this.$notify({
             title: data.notif_title || 'Notification',
-            message: data.notif_message || '',
+            message: exported ? exported.message : (data.notif_message || ''),
+            dangerouslyUseHTMLString: Boolean(exported),
             type: data.notif_message_type || 'info',
             position: 'bottom-right',
-            duration: 4500
+            duration: exported ? 20000 : 4500,
+            showClose: true
           });
-          console.log("APP: Notification called successfully");
         } catch (err) {
           console.error("APP: Error showing notification:", err);
         }
