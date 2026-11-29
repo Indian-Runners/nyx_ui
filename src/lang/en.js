@@ -296,6 +296,7 @@ export const messages = {
         time_selector:"Time Selector",
         graphic:"Graphic",
         map:"Map",
+        mass_delete:"Mass delete",
         time_type_free:"Free",
         time_type_day:"Day",
         time_type_month:"Month",

@@ -632,8 +632,13 @@ export default {
       }
     },
     massDeleteEnabled: function() {
-      // Le drapeau vient d'un document `nyx_app` : il peut arriver en booléen ou en texte.
-      const flag = this.config && this.config.config ? this.config.config.massdelete : false;
+      // Le drapeau est un interrupteur de l'application, au même niveau que `downloadChecked`
+      // et les autres ; l'emplacement `config.config.massdelete` reste lu pour les applications
+      // enregistrées avant que l'éditeur ne l'expose.
+      const flag = this.config
+        ? (this.config.massdelete !== undefined ? this.config.massdelete
+           : (this.config.config ? this.config.config.massdelete : false))
+        : false;
       if (typeof flag === "string") return ["true", "1", "yes", "on"].includes(flag.trim().toLowerCase());
       return flag === true || flag === 1;
     },
