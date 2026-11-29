@@ -45,12 +45,12 @@
                     size="small"
                     v-model="field.value"
                     autocomplete="off"
-                    @blur="valueChanged(field)"
+                    @input="value => valueChanged(field, value)"
                   ></el-input>
                 </el-tooltip>
                 <el-input-number
                   v-if="typeof field.value == 'number'"
-                  @change="valueChanged(field)"
+                  @update:model-value="value => valueChanged(field, value)"
                   size="small"
                   v-model="field.value"
                   autocomplete="off"
@@ -207,7 +207,11 @@ export default {
     editorInit: function() {
       // eslint-disable-line
     },
-    valueChanged: function(item) {
+    valueChanged: function(item, value) {
+      // The record is saved from what the field holds *now*. Waiting for `blur` meant the confirm
+      // button stayed disabled while the operator typed, and only lit up once they moved on to
+      // the next field — which reads as a form that missed the edit.
+      if (value !== undefined) item.value = value;
       this.newRec._source[item.key] = item.value;
       this.changed = true;
     },
