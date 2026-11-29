@@ -627,6 +627,7 @@ export const messages = {
         descending:"Décroissant",
         ascending:"Croissant",
         download_button:"Bouton de téléchargement",
+        mass_delete:"Suppression en masse",
         back:"Retour",
         time_line:"Chronologie",
         map:"Carte",

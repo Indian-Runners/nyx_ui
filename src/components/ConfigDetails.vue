@@ -262,9 +262,6 @@
                   <el-row>
                     <el-switch v-model="curConfig.downloadChecked" :active-text="$t('configdetails.download')"></el-switch>
                   </el-row>
-                  <el-row>
-                    <el-switch v-model="curConfig.massdelete" :active-text="$t('configdetails.mass_delete')"></el-switch>
-                  </el-row>
                 </el-form-item>
               </el-col>
               <el-col :span="8">
