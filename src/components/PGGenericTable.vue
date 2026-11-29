@@ -58,6 +58,13 @@
       </el-pagination>
     </el-row>
 
+    <el-row v-if="massDeleteEnabled() && selection.length > 1">
+      <el-col :span="24" style="padding: 0 0 6px;">
+        <el-button type="danger" size="small" :icon="$icons.Delete" @click="askMassDelete()">
+          {{ $t("generic.mass_delete") }} ({{ selection.length }})
+        </el-button>
+      </el-col>
+    </el-row>
     <el-row>
       <el-col :span="24">
         <el-table
@@ -68,6 +75,7 @@
           @current-change="handleCurrentRecordChange"
           v-loading="!ready"
           @sort-change="sortChanged"
+          @selection-change="onSelectionChange"
         >
           <el-table-column
             v-for="header in config.config.headercolumns"
@@ -174,6 +182,7 @@
               ></el-button>
             </template>
           </el-table-column>
+          <el-table-column v-if="massDeleteEnabled()" type="selection" width="46" />
         </el-table>
       </el-col>
     </el-row>
@@ -222,6 +231,7 @@ export default {
     queryfilter: "",
     currentRecord: { original: {} },
     tableData: [],
+    selection: [],
     tableSchema: [],
     previousValue: "",
     currentRow: null,
@@ -440,6 +450,56 @@ export default {
       this.currentRecord = row;
       this.dialogFormVisible = true;
       this.editMode = "edit";
+    },
+    massDeleteEnabled: function() {
+      const flag = this.config && this.config.config ? this.config.config.massdelete : false;
+      if (typeof flag === "string") return ["true", "1", "yes", "on"].includes(flag.trim().toLowerCase());
+      return flag === true || flag === 1;
+    },
+    onSelectionChange(rows) {
+      this.selection = rows || [];
+    },
+    askMassDelete() {
+      const count = this.selection.length;
+      if (count < 2) return;
+      this.$confirm(
+        this.$t("generic.mass_delete_confirm", { count }),
+        this.$t("generic.warning"),
+        {
+          confirmButtonText: this.$t("generic.ok"),
+          cancelButtonText: this.$t("generic.cancel"),
+          type: "warning"
+        }
+      )
+        .then(() => {
+          // La clé primaire de la ligne : `_id` porte sa valeur pour les tables Postgres.
+          const url =
+            this.$store.getters.apiurl + "pg_mass_delete/" + this.config.config.index + "/" +
+            this.config.config.pkey + "?token=" + this.$store.getters.creds.token;
+          const keys = this.selection.map(row => row._id);
+          return axios.post(url, { keys });
+        })
+        .then(response => {
+          const answer = (response && response.data) || {};
+          if (answer.error) {
+            this.$notify({ title: "Failed", type: "error", message: answer.error,
+                           position: "bottom-right" });
+            return;
+          }
+          this.$notify({ title: "Success", type: "success",
+                         message: this.$t("rep.delete_completed"), position: "bottom-right" });
+          this.selection = [];
+          this.loadData();
+        })
+        .catch(error => {
+          this.$notify({
+            title: "Failed",
+            type: "error",
+            message: (error && error.response && error.response.data && error.response.data.error) ||
+              this.$t("ui.query_failed"),
+            position: "bottom-right"
+          });
+        });
     },
     handleDelete(index, row) {
       this.$confirm(
