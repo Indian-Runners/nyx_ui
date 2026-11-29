@@ -57,6 +57,13 @@
         :total="rows">
       </el-pagination>
     </el-row>
+    <el-row v-if="massDeleteEnabled() && selection.length > 1">
+      <el-col :span="24" style="padding: 0 0 6px;">
+        <el-button type="danger" size="small" :icon="$icons.Delete" @click="askMassDelete()">
+          {{ $t("generic.mass_delete") }} ({{ selection.length }})
+        </el-button>
+      </el-col>
+    </el-row>
     <el-row>
       <el-col :span="24">
         <el-table
@@ -69,6 +76,7 @@
           ref="genericTable"
           fit
           @sort-change="sortChanged"
+          @selection-change="onSelectionChange"
         >
           <el-table-column
             v-for="header in config.config.headercolumns"
@@ -200,6 +208,8 @@
               ></el-button>
             </template>
           </el-table-column>
+          <!-- À droite, après les actions : la case coche la ligne, elle ne l'ouvre pas. -->
+          <el-table-column v-if="massDeleteEnabled()" type="selection" width="46" />
         </el-table>
       </el-col>
     </el-row>
@@ -259,6 +269,7 @@ export default {
     queryfilter: "",
     currentRecord: { original: {} },
     tableData: [],
+    selection: [],
     mapTableData: [],
     previousValue: "",
     currentRow: null,
@@ -619,6 +630,70 @@ export default {
         this.currentRecord = row;
         this.dialogFormVisible = true;
       }
+    },
+    massDeleteEnabled: function() {
+      // Le drapeau vient d'un document `nyx_app` : il peut arriver en booléen ou en texte.
+      const flag = this.config && this.config.config ? this.config.config.massdelete : false;
+      if (typeof flag === "string") return ["true", "1", "yes", "on"].includes(flag.trim().toLowerCase());
+      return flag === true || flag === 1;
+    },
+    onSelectionChange(rows) {
+      this.selection = rows || [];
+    },
+    askMassDelete() {
+      const count = this.selection.length;
+      if (count < 2) return;
+      this.$confirm(
+        this.$t("generic.mass_delete_confirm", { count }),
+        this.$t("generic.warning"),
+        {
+          confirmButtonText: this.$t("generic.ok"),
+          cancelButtonText: this.$t("generic.cancel"),
+          type: "warning"
+        }
+      )
+        .then(() => {
+          const url =
+            this.$store.getters.apiurl + "mass_delete/" + this.config.config.index +
+            "?token=" + this.$store.getters.creds.token;
+          // `_index` voyage avec chaque ligne : un écran en joker (`nyx_apicalls-*`) liste des
+          // documents qui vivent chacun dans leur index daté.
+          const records = this.selection.map(row => ({
+            _index: row._index || this.config.config.index,
+            _id: row._id
+          }));
+          return axios.post(url, { records });
+        })
+        .then(response => {
+          const answer = (response && response.data) || {};
+          if (answer.error === "partial") {
+            this.$notify({
+              title: this.$t("generic.warning"),
+              type: "warning",
+              message: this.$t("generic.mass_delete_partial",
+                { failed: (answer.failed || []).length, count: count }),
+              position: "bottom-right"
+            });
+          } else if (answer.error) {
+            this.$notify({ title: "Failed", type: "error", message: answer.error,
+                           position: "bottom-right" });
+            return;
+          } else {
+            this.$notify({ title: "Success", type: "success",
+                           message: this.$t("rep.delete_completed"), position: "bottom-right" });
+          }
+          this.selection = [];
+          this.loadData();
+        })
+        .catch(error => {
+          this.$notify({
+            title: "Failed",
+            type: "error",
+            message: (error && error.response && error.response.data && error.response.data.error) ||
+              this.$t("ui.query_failed"),
+            position: "bottom-right"
+          });
+        });
     },
     handleDelete(index, row) {
       this.$confirm(
