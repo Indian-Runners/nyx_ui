@@ -72,6 +72,17 @@ describe('suppression en masse — le drapeau', () => {
     expect(wrapper.findAll('.el-table__cell .el-checkbox').length).toBe(0)
   })
 
+  it('lit le drapeau de l\'application (l\'interrupteur de l\'éditeur)', async () => {
+    axios.post.mockResolvedValue({ data: { records: [], total: 0 } })
+    const cfg = config()
+    cfg.massdelete = true
+    const wrapper = await mountTable(cfg)
+    expect(wrapper.vm.massDeleteEnabled()).toBe(true)
+    wrapper.vm.onSelectionChange([row('a', 'x'), row('b', 'x')])
+    await flushPromises()
+    expect(wrapper.text()).toContain('Delete selected (2)')
+  })
+
   it('avec le drapeau en texte ("true"), il est actif aussi', async () => {
     axios.post.mockResolvedValue({ data: { records: [], total: 0 } })
     const wrapper = await mountTable(config({ massdelete: 'true' }))

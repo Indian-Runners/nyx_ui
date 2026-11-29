@@ -190,6 +190,7 @@ export const messages = {
       time_selector:"Επιλογέας Χρόνου",
       graphic:"Γραφικό",
       map:"Χάρτης",
+      mass_delete:"Μαζική διαγραφή",
       time_type_free:"Ελεύθερο",
       time_type_day:"Ημέρα",
       time_type_month:"Μήνας",

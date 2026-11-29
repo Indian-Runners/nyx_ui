@@ -292,6 +292,7 @@ export const messages = {
         time_selector:"Sélecteur de Temps",
         graphic:"Graphique",
         map:"Carte",
+        mass_delete:"Suppression en masse",
         time_type_free:"Libre",
         time_type_day:"Jour",
         time_type_month:"Mois",

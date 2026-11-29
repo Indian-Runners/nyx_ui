@@ -452,7 +452,12 @@ export default {
       this.editMode = "edit";
     },
     massDeleteEnabled: function() {
-      const flag = this.config && this.config.config ? this.config.config.massdelete : false;
+      // Comme la table Elastic : un interrupteur de l'application, avec l'ancien emplacement
+      // `config.config.massdelete` encore lu.
+      const flag = this.config
+        ? (this.config.massdelete !== undefined ? this.config.massdelete
+           : (this.config.config ? this.config.config.massdelete : false))
+        : false;
       if (typeof flag === "string") return ["true", "1", "yes", "on"].includes(flag.trim().toLowerCase());
       return flag === true || flag === 1;
     },

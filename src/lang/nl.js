@@ -296,6 +296,7 @@ export const messages = {
         time_selector:"Tijdkeuze",
         graphic:"Grafiek",
         map:"Kaart",
+        mass_delete:"Massale verwijdering",
         time_type_free:"Vrij",
         time_type_day:"Dag",
         time_type_month:"Maand",
