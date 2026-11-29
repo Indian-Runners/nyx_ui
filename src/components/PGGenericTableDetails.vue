@@ -1,10 +1,11 @@
 <template>
   <el-dialog
-    width="90%"
+    width="80%"
     :title="$t('generictable.modifyrecord')"
     v-model="dialogFormVisible"
     :before-close="closeDialog"
     :close-on-click-modal="false"
+    class="table-details"
   >
     <el-tabs v-model="activeName" @tab-click="refresh">
       <el-tab-pane :label="$t('generictable.fields')" name="first">        
@@ -19,13 +20,7 @@
           
           <el-row v-for="(line,index) in fields" :key="index">
             <el-col :span="24/modulo" v-for="(field,index2) in line" :key="index2">
-              <el-form-item :label="field.key" :label-width="formLabelWidth" :style="{
-        'white-space': 'nowrap',
-        'overflow': 'hidden',
-        'text-overflow': 'ellipsis',
-        'max-width': '400px',
-        'display': 'block'
-      }">
+              <el-form-item :label="field.key" :label-width="formLabelWidth">
                 <el-tooltip
                   class="item"
                   effect="dark"
@@ -37,12 +32,12 @@
                     size="small"
                     v-model="field.value"
                     autocomplete="off"
-                    @blur="valueChanged(field)"
+                    @input="value => valueChanged(field, value)"
                   ></el-input>
                 </el-tooltip>
                 <el-input-number
                   v-else-if="field.type == '23' || field.type == '700'"
-                  @change="valueChanged(field)"
+                  @update:model-value="value => valueChanged(field, value)"
                   size="small"
                   v-model="field.value"
                   autocomplete="off"
@@ -83,10 +78,10 @@ export default {
     dialogFormVisible: false,
     loadedrecord: {},
     activeName: "first",
-    formLabelWidth: "130px",
+    formLabelWidth: "180px",
     fields: [],
     changed: false,
-    modulo: 3,
+    modulo: 2,
     orgStringifiedRecord: ""
   }),
   computed: {
@@ -145,7 +140,12 @@ export default {
       });
     },
     refresh2: function() {},
-    valueChanged: function() {},
+    valueChanged: function(item, value) {
+      // `recchanged` reads the fields, which `v-model` already updated: this only keeps the two
+      // editors behaving the same when an input emits before its model does.
+      if (item && value !== undefined) item.value = value;
+      this.changed = true;
+    },
     prepareData: function() {
       this.dialogFormVisible = true;
       console.log("prepare data");
@@ -292,3 +292,13 @@ export default {
   }
 };
 </script>
+
+<style>
+.table-details .el-form-item__label {
+  color: var(--el-text-color-regular);
+  font-weight: 600;
+}
+.table-details .el-form-item__content {
+  text-align: left;
+}
+</style>
