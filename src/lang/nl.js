@@ -623,6 +623,7 @@ export const messages = {
         descending:"Aflopend",
         ascending:"Oplopend",
         download_button:"Downloadknop",
+        mass_delete:"Massale verwijdering",
         back:"Terug",
         time_line:"Tijdlijn",
         map:"Kaart",

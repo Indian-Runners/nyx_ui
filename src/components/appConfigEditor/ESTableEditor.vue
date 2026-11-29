@@ -351,6 +351,9 @@
             <el-row>
                 <el-switch v-model="currentConfig.downloadChecked" :active-text="$t('cfg.download_button')"></el-switch>
             </el-row>
+            <el-row>
+                <el-switch v-model="currentConfig.massdelete" :active-text="$t('cfg.mass_delete')"></el-switch>
+            </el-row>
             <el-row v-if="currentConfig.downloadChecked">
               
                 <el-button

@@ -623,6 +623,7 @@ export const messages = {
         descending:"Descending",
         ascending:"Ascending",
         download_button:"Download button",
+        mass_delete:"Mass delete",
         back:"Back",
         time_line:"Time line",
         map:"Map",

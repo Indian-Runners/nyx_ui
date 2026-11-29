@@ -9,6 +9,8 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
+import { readFileSync } from 'node:fs'
+
 import { mountView, resetStore } from '../helpers/mount-view'
 
 import ConfigDetails from '@/components/ConfigDetails.vue'
@@ -231,5 +233,20 @@ describe('ConfigDetails — URL du tableau de bord Kibana', () => {
     )
     // the selected period is copied back into the configuration, for the form field
     expect(wrapper.vm.curConfig.config.kibanaTime).toBe('from:now-7d,mode:quick,to:now')
+  })
+})
+
+describe('ConfigDetails — mass delete switch', () => {
+  // The switch was first written into the vega tab, so the Elastic table editor showed nothing
+  // while the Postgres one did. Each type renders its own editor; the switch has to live in the
+  // one that is displayed for that type.
+  const read = (relative) => readFileSync(new URL('../../' + relative, import.meta.url), 'utf8')
+
+  it('is offered by the Elastic table editor', () => {
+    expect(read('src/components/appConfigEditor/ESTableEditor.vue')).toContain('currentConfig.massdelete')
+  })
+
+  it('is offered by the Postgres table tab', () => {
+    expect(read('src/components/ConfigDetails.vue')).toContain('curConfig.massdelete')
   })
 })
