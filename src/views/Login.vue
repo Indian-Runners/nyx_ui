@@ -109,7 +109,7 @@
               :loading="loginunderway"
             >{{ $t("ui.login_button") }}</el-button>
             <div class="login_error" v-if="form.error">{{form.error}}</div>
-            <template v-if="githubEnabled || entraEnabled">
+            <template v-if="githubEnabled || entraEnabled || googleEnabled">
               <div class="login-separator"><span>{{ $t("github.or") }}</span></div>
               <el-button
                 v-if="githubEnabled"
@@ -126,6 +126,14 @@
                 :loading="entraunderway"
               >
                 <v-icon name="brands/microsoft" scale="1" />&nbsp;{{ $t("entra.signin") }}
+              </el-button>
+              <el-button
+                v-if="googleEnabled"
+                class="login-button google-button"
+                @click="startGoogleLogin()"
+                :loading="googleunderway"
+              >
+                <v-icon name="brands/google" scale="1" />&nbsp;{{ $t("google.signin") }}
               </el-button>
             </template>
           </el-col>
@@ -167,6 +175,7 @@ export default {
     // configured, and only one of them runs at a time.
     githubunderway: false,
     entraunderway: false,
+    googleunderway: false,
     // Provisional password: the API only allows the password change until one is chosen.
     forceChange: false,
     newPassword: { current: "", first: "", second: "", error: "" },
@@ -202,6 +211,10 @@ export default {
 
     async startEntraLogin() {
       return this.startSsoLogin("entra");
+    },
+
+    async startGoogleLogin() {
+      return this.startSsoLogin("google");
     },
 
     /**
@@ -457,6 +470,9 @@ export default {
     },
     entraEnabled() {
       return !!(this.config && this.config.login && this.config.login.entra);
+    },
+    googleEnabled() {
+      return !!(this.config && this.config.login && this.config.login.google);
     },
     loginDisabled() {
       return (

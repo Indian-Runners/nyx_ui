@@ -9,6 +9,10 @@ export const messages = {
         signin: "Inloggen met Microsoft",
         unavailable: "Inloggen via Microsoft is niet beschikbaar."
       },
+      google: {
+        signin: "Aanmelden met Google",
+        unavailable: "Aanmelden met Google is niet beschikbaar."
+      },
       // De terugkeerpagina (`/oauth`) is dezelfde voor elke provider en weet niet welke ze afrondt
       // — de API leest dat uit de state — dus haar berichten noemen er geen.
       sso: {

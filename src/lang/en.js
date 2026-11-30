@@ -9,6 +9,10 @@ export const messages = {
         signin: "Sign in with Microsoft",
         unavailable: "The Microsoft sign-in is not available."
       },
+      google: {
+        signin: "Sign in with Google",
+        unavailable: "Google sign-in is not available."
+      },
       // The return page (`/oauth`) is the same for every provider and cannot know which one it is
       // finishing — the API decides from the state — so its messages name none of them.
       sso: {
