@@ -432,6 +432,55 @@ describe('bouton Microsoft Entra ID', () => {
     expect(wrapper.text()).toContain(i18n.global.t('github.or'))
   })
 
+  // The third provider follows the same rule again: the API owns the decision, and the URL.
+  it("n'affiche pas le bouton Google quand l'API ne le declare pas configure", async () => {
+    axios.get.mockResolvedValue({ data: { error: '', welcome: 'W', login: { github: false, entra: false, google: false } } })
+    const { wrapper } = await mountLogin()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    expect(wrapper.vm.googleEnabled).toBe(false)
+    expect(wrapper.text()).not.toContain('Sign in with Google')
+  })
+
+  it("affiche le bouton Google et demande son URL a l'API", async () => {
+    axios.get.mockImplementation((url) => {
+      if (String(url).endsWith('cred/oauth/state')) {
+        return Promise.resolve({ data: { error: '', url: 'https://accounts.google.com/o/oauth2/v2/auth?x=1' } })
+      }
+      return Promise.resolve({ data: { error: '', welcome: 'W', icon: 'f', login: { google: true } } })
+    })
+    const { wrapper } = await mountLogin()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    expect(wrapper.vm.googleEnabled).toBe(true)
+    expect(wrapper.text()).toContain('Sign in with Google')
+
+    await wrapper.vm.startGoogleLogin()
+    await flushPromises()
+    const call = axios.get.mock.calls.find((c) => String(c[0]).endsWith('cred/oauth/state'))
+    expect(call[1]).toEqual({ params: { provider: 'google' } })
+  })
+
+  it("dit que la connexion Google est indisponible quand l'API la refuse", async () => {
+    axios.get.mockImplementation((url) => {
+      if (String(url).endsWith('cred/oauth/state')) {
+        return Promise.resolve({ data: { error: 'google login not configured', url: '' } })
+      }
+      return Promise.resolve({ data: { error: '', welcome: 'W', icon: 'f', login: { google: true } } })
+    })
+    const { wrapper } = await mountLogin()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+
+    await wrapper.vm.startGoogleLogin()
+    await flushPromises()
+
+    expect(wrapper.vm.form.error).toBe(i18n.global.t('google.unavailable'))
+    expect(wrapper.vm.googleunderway).toBe(false)
+  })
+
   it('affiche les deux boutons quand les deux fournisseurs sont configures', async () => {
     axios.get.mockResolvedValue({ data: { error: '', welcome: 'W', login: { github: true, entra: true } } })
     const { wrapper } = await mountLogin()

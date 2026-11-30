@@ -42,6 +42,10 @@ export const messages = {
         signin: "Se connecter avec Microsoft",
         unavailable: "La connexion Microsoft n'est pas disponible."
       },
+      google: {
+        signin: "Se connecter avec Google",
+        unavailable: "La connexion Google n'est pas disponible."
+      },
       // La page de retour (`/oauth`) est la même pour tous les fournisseurs et ne sait pas lequel
       // elle termine — c'est l'API qui le lit dans l'état — donc ses messages n'en nomment aucun.
       sso: {
