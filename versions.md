@@ -1,5 +1,31 @@
 # Version History
 
+## V3.6.52 29/Nov/2026
+* **A large export now announces itself, with the link.** Above the inline threshold the API hands the work to `nyx_rest_helper`, which writes the file and mails it — and the mail was the only delivery: an open console learned nothing, and a refused SMTP login (`535` was refused on every export in production) left the caller with neither file nor notification. The worker now publishes `export_ready` on `/topic/TO_UI`, the channel the report runner already uses, carrying the URL it just wrote; `utils/exportNotification.js` turns it into a notification whose label is the file name.
+* The link is filtered and escaped before it reaches an HTML string: only `http(s)` is accepted (`javascript:` would survive the broker), element content and attribute are escaped under their own rules, and the notification stays 20 s with a close button instead of the 4.5 s of a toast, because it is the only place to click.
+* `/generatedreports/` answers `403` without a session, so the link opens for the signed-in browser that received the notification and for nobody else.
+* Tests: `tests/utils/export-notification.spec.js`, 6 cases (the accepted URL, the refused schemes, the name fallback, the notification without a file, the escaping of a hostile message). **827 tests**.
+
+## V3.6.51 29/Nov/2026
+* **The mass delete switch reaches the Elastic table editor.** `v3.6.50` had placed it after the "Download button" row of `ConfigDetails` — a row that belongs to the vega tab, whose `v-if` never matches a table. The Elastic table is edited by `appConfigEditor/ESTableEditor`, so the switch lives there now, and the unreachable copy is gone.
+* A test pins both sides (`currentConfig.massdelete` in `ESTableEditor.vue`, `curConfig.massdelete` in the Postgres tab): a switch written into the wrong tab fails the build instead of shipping silently. **821 tests**.
+
+## V3.6.50 29/Nov/2026
+* **Mass delete is a setting of the application**, next to "Download", in both configuration blocks — Elastic table and Postgres table. Until now the flag had to be written by hand as `config.config.massdelete` in the document.
+* The two tables read it at the application level (`massdelete`) and fall back to the old location, so applications edited by hand keep working. Labels in the four languages; the language check fails the build on a gap. **819 tests**.
+
+## V3.6.49 29/Nov/2026
+* **Selected rows can be deleted in one action.** With the application's flag on, every row carries a checkbox on the right; "Delete selected (N)" appears from two rows, the confirmation names the count, and the API does the work in one `_bulk` per engine — each Elasticsearch line carrying its own `_index`, so a wildcard screen (`nyx_apicalls-*`) works.
+* Partial failures are named per row: the console says what stayed instead of pretending the whole selection went. **818 tests**.
+
+## V3.6.48 29/Nov/2026
+* **The record editor enables on the first keystroke.** The confirmation button was armed on blur, so typing in the last field and clicking Save did nothing; the state now syncs on `input`.
+* **The Postgres editor matches the Elastic one**: same 80 % dialog, two fields per line, 180 px labels and `table-details` styling. **813 tests**.
+
+## V3.6.47 22/Nov/2026
+* **vue-i18n 11.4.14**: legacy mode off, the locale is a ref (`getLocale`/`setLocale`), `App.vue` watches a computed, tests updated.
+* An `audit` CI job runs on runtime dependencies only, and the `srcdoc` advisory line is fixed rather than silenced.
+
 ## V3.6.46 16/Nov/2026
 * **The password the console generates now comes from the CSPRNG.** The reset-password dialog and the rules tester drew it with `Math.random()` — a predictable generator — and reshuffled it with `sort(() => 0.5 - Math.random())`, which is both biased and engine-dependent. `utils/passwordGenerator.js` replaces both copies: `crypto.getRandomValues` with rejection sampling (no modulo bias), and a Fisher–Yates shuffle. A password an administrator reads out loud or pastes into a message is exactly the one that must not be recoverable from another output of the same generator; there is no fallback to `Math.random()`, the generation fails loudly instead.
 * **The alphabets drop what people misread** when they retype a password from a screen: `0/O/o`, `1/l/I/|`, and the punctuation a URL, a shell or a spreadsheet formula mangles (`"`, `'`, `` ` ``, `;`, brackets). What is left is unambiguous at twelve characters and more, which is what counts (NIST SP 800-63B, ANSSI: length over composition).

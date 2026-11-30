@@ -58,6 +58,8 @@ It can include:
 * a map
 * a query
 * download options
+* mass delete — when the application enables it, a checkbox on each row and one button to delete
+  the selection, in a single request per engine
 
 ![Table1](https://raw.githubusercontent.com/Indian-Runners/nyx_ui/master/medias/app_table1.png)
 ![Table2](https://raw.githubusercontent.com/Indian-Runners/nyx_ui/master/medias/app_table2.png)
