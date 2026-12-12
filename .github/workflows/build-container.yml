@@ -48,7 +48,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          VERSION=$(printf '%s\n' "$HEAD_MESSAGE" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
+          # Only the FIRST line, anchored: a Dependabot body carries links such as
+          # `compare/v1.4.3...v1.4.4`, and grepping the whole message published the
+          # dependency's version as an image tag (v1.4.3, v5.51.2, v5.1.2 on 2026-12-12).
+          VERSION=$(printf '%s\n' "$HEAD_MESSAGE" | head -n1 \
+            | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
 
           if [ -z "$VERSION" ]; then
             echo "No version in the commit message, reading the pull request title"
