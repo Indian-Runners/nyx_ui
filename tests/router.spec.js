@@ -120,4 +120,24 @@ describe('router — session guard', () => {
     expect(router.currentRoute.value.path).toBe('/')
     expect(store.state.redirection).toBe('/main/rec-9')
   })
+
+  it('refuses an application whose token is past its expiry', async () => {
+    // `nyx_rest` publishes `cred.expires_at`: the moment Redis drops the token. Opening a page with
+    // it would render a frame whose every call is refused.
+    store.state.creds = { token: 'tok-old', expires_at: Math.floor(Date.now() / 1000) - 60 }
+    store.state.redirection = null
+
+    await router.push('/main/rec-1')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(store.state.redirection).toBe('/main/rec-1')
+  })
+
+  it('accepts an application whose token still has time', async () => {
+    store.state.creds = { token: 'tok-new', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+
+    await router.push('/main/rec-1')
+
+    expect(router.currentRoute.value.path).toBe('/main/rec-1')
+  })
 })

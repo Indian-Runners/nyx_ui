@@ -14,6 +14,7 @@ import { elementLocale, getLocale } from "./i18n-setup";
 import { exportNotificationBody } from "./utils/exportNotification";
 import {
   refusalKind,
+  sessionExpiry,
   sessionToken,
   SESSION_INACTIVE,
   SESSION_PASSWORD,
@@ -65,8 +66,8 @@ export default {
     currentLocale() {
       return getLocale();
     },
-    /* The token held by the store. Watched below, it re-arms the announcements of
-     * `reportApiError`: a new sign-in is the end of the burst a lost session produces. */
+    /* The token held by the store. Watched below, it re-arms the announcements of `reportApiError`
+     * and the sign-out scheduled from `cred.expires_at`. */
     heldToken() {
       return sessionToken(this.$store.state);
     },
@@ -77,6 +78,8 @@ export default {
     },
     heldToken(token) {
       if (token) this.sessionEnding = false;
+      // A new session (a sign-in) carries its own expiry: the previous timer is not it.
+      this.scheduleSessionEnd();
     },
   },
   data: () => ({
@@ -84,6 +87,8 @@ export default {
     // Set while a refused token is being turned into a sign-out: the calls already in flight land
     // on the sign-in screen and used to add one red toast each.
     sessionEnding: false,
+    // The timer armed from `cred.expires_at`: see `scheduleSessionEnd`.
+    sessionTimer: null,
     wsInterval:null
   }),
   methods: {
@@ -188,6 +193,43 @@ export default {
       }
     },
 
+    /* Arms the sign-out for the moment the API says the session ends (`cred.expires_at`, epoch
+     * seconds, published by `nyx_rest` 3.23.1 with the token).
+     *
+     * Until now the console learned the expiry from the first call that was refused: the user
+     * clicked, the table stayed empty, and the sign-in screen arrived with the session already
+     * lost. A session that is over can be told from a timer, so it is — with the same message and
+     * the same route as a refused token.
+     *
+     * A console signed in before that field existed has no expiry: nothing is armed, and the
+     * refusal path keeps doing the work. `setTimeout` is capped near 24.8 days; a delay is never
+     * that long here, but the cap is honoured rather than left to fire immediately. */
+    scheduleSessionEnd() {
+      if (this.sessionTimer != null) {
+        clearTimeout(this.sessionTimer)
+        this.sessionTimer = null
+      }
+      const expiry = sessionExpiry(this.$store.state)
+      if (expiry == null) return
+      const delay = Math.min(expiry - Date.now(), 2147483647)
+      if (delay <= 0) {
+        // Already over when the console starts (a restored session whose time has run out).
+        this.reportExpiredSession()
+        return
+      }
+      this.sessionTimer = setTimeout(() => {
+        this.sessionTimer = null
+        this.reportExpiredSession()
+      }, delay)
+    },
+
+    /* The session ran out while the console was open: the same ending as a refused token, said
+     * the same way, so the user is not left guessing which of the two happened. */
+    reportExpiredSession() {
+      if (this.$route.path == '/') return
+      this.logoutDebounce(true)
+    },
+
     disableInterceptor() {
         axios.interceptors.request.eject(this.axiosInterceptor)
     },  
@@ -257,6 +299,9 @@ export default {
    * any child exists. */
   created: function() {
     this.enableInterceptor()
+    // A session restored from `localStorage` may already be over, and one that is not already has
+    // an end: armed here, before the first screen asks anything of the API.
+    this.scheduleSessionEnd()
   },
   mounted: function() {
     console.log('mounted')
@@ -300,7 +345,12 @@ export default {
   beforeUnmount () {
     if( this.wsInterval!=null)
       clearInterval(this.wsInterval)
-    
+
+    if (this.sessionTimer != null) {
+      clearTimeout(this.sessionTimer)
+      this.sessionTimer = null
+    }
+
     // Clean up listener
     this.$globalbus.$off("messagereceived");
   }
