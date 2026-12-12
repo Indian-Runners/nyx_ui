@@ -81,6 +81,22 @@
             <el-tag size="small" :type="stateTag(scope.row.state)">{{ scope.row.state }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column :label="$t('camels.col_action')" width="110" align="center">
+          <template #default="scope">
+            <!-- Only administrators: /sendmessage refuses every destination outside its
+                 allowlist for other accounts, and ROUTE_CONTROL is deliberately not in it.
+                 A row with no workflow cannot be addressed to a worker. -->
+            <el-tooltip v-if="canControl" :content="$t('camels.control_hint')" placement="top">
+              <el-button
+                size="small"
+                :type="controlAction(scope.row) === 'stop' ? 'danger' : 'success'"
+                :loading="!!pending[scope.row.routeId]"
+                :disabled="!scope.row.workflow || !!pending[scope.row.routeId]"
+                @click="sendControl(scope.row)"
+              >{{ controlAction(scope.row) === 'stop' ? $t('camels.stop') : $t('camels.start') }}</el-button>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column prop="endpoint" :label="$t('camels.col_from')" min-width="240" show-overflow-tooltip>
           <template #default="scope">
             <!-- The consumer kind, colour-coded: `jms:` and `timer:` fail for different reasons, and
@@ -172,7 +188,9 @@ export default {
       lastUpdate: "",
       took: 0,
       error: "",
-      errorHint: ""
+      errorHint: "",
+      // One entry per route whose order is in flight, so the button spins instead of firing twice.
+      pending: {}
     };
   },
   computed: {
@@ -181,6 +199,12 @@ export default {
     },
     apiurl() {
       return this.$store.getters.apiurl;
+    },
+    // The orders travel through /sendmessage, which only accepts destinations outside its
+    // allowlist from administrators; ROUTE_CONTROL is not in that allowlist on purpose.
+    canControl() {
+      return !!(this.$store.getters.creds && this.$store.getters.creds.hasPrivilege &&
+        this.$store.getters.creds.hasPrivilege("admin"));
     },
     filteredRows() {
       const needle = (this.filter || "").toLowerCase();
@@ -434,6 +458,55 @@ export default {
         log: "#6b7280", mock: "#6b7280", dataset: "#6b7280", dataformat: "#6b7280"
       };
       return families[String(scheme || "").toLowerCase()] || "#606266";
+    },
+    /**
+     * Order the route to stop or start.
+     *
+     * The order goes to the runner, not to the route: `ROUTE_CONTROL` carries it, with the row's
+     * `workflow` in a header so only that worker's selector reads it. The screen does not decide
+     * the new state — the worker applies the action, republishes its status at once, and the next
+     * load shows what actually happened.
+     */
+    controlAction(row) {
+      return row.state === "Started" ? "stop" : "start";
+    },
+    sendControl(row) {
+      const workflow = row.workflow;
+      if (!workflow || this.pending[row.routeId]) return;
+      const action = this.controlAction(row);
+      const url = this.apiurl + "sendmessage?token=" + this.token;
+      this.pending[row.routeId] = true;
+      return axios
+        .post(url, {
+          destination: "/queue/ROUTE_CONTROL",
+          headers: JSON.stringify({ workflow }),
+          body: JSON.stringify({ routeId: row.routeId, action })
+        })
+        .then(response => {
+          const error = (response && response.data && response.data.error) || "";
+          this.$notify({
+            title: error ? this.$t("camels.order_failed") : this.$t("camels.order_sent"),
+            type: error ? "error" : "success",
+            message: error ? error : row.routeId + " · " + action + " · " + workflow,
+            position: "bottom-right",
+            duration: 2000
+          });
+          // The status document is rewritten by the worker right after the action; a short wait
+          // lets the Node-RED flow index it before the table is reloaded.
+          setTimeout(() => this.load(), 1500);
+        })
+        .catch(err => {
+          this.$notify({
+            title: this.$t("camels.order_failed"),
+            type: "error",
+            message: (err && err.message) || "",
+            position: "bottom-right",
+            duration: 3000
+          });
+        })
+        .finally(() => {
+          delete this.pending[row.routeId];
+        });
     },
     number(value) {
       const parsed = Number(value);
