@@ -20,6 +20,7 @@ import VIcon from './components/VIcon.vue'
 import { filters } from '@/utils/filters'
 import { getUrlVars, resolveLanguage } from '@/utils/language'
 import { applyTheme, readStoredTheme, watchAutoTheme } from '@/utils/theme'
+import { restoreSession } from '@/utils/session'
 import { apiOverride } from '@/utils/devOverrides'
 import { globalBus, localBus } from '@/utils/bus'
 import { browserDetect } from '@/utils/browser'
@@ -45,6 +46,12 @@ setLocale(resolveLanguage(vars, storage))
 // (`theme` field of the user document) takes over as soon as the session is restored.
 applyTheme(readStoredTheme(storage) || "auto")
 watchAutoTheme(() => readStoredTheme(storage) || "auto")
+
+// A session opened in another tab, or before a reload, is put back before the router mounts: the
+// guard then lets the screen through instead of sending the caller to the sign-in form. The token
+// comes from localStorage, which every tab of the origin shares; `Main.vue` still asks the API for
+// `/status`, so a token Redis has already dropped ends the session a moment later.
+restoreSession(store, storage)
 
 const app = createApp(App)
 

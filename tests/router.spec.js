@@ -14,6 +14,7 @@ import Login from '@/views/Login.vue'
 import Privacy from '@/views/Privacy.vue'
 import Main from '@/views/Main.vue'
 import GenericComponent from '@/components/GenericComponent.vue'
+import { LAST_APP_STORAGE_KEY } from '@/utils/session'
 
 /**
  * The screen a route mounts, resolved through its async wrapper.
@@ -139,5 +140,40 @@ describe('router — session guard', () => {
     await router.push('/main/rec-1')
 
     expect(router.currentRoute.value.path).toBe('/main/rec-1')
+  })
+
+  /**
+   * A second tab, a restored window or a bookmark: the token is still alive in Redis but the store
+   * is empty, so the sign-in form used to come back on every one of them.
+   */
+  it('opens the remembered screen instead of the sign-in form when a session is live', async () => {
+    store.state.creds = { token: 'tok-new', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    store.state.menus = [{ category: 'Admin', submenus: [{ apps: [{ rec_id: 'rec-7' }] }] }]
+    window.localStorage.setItem(LAST_APP_STORAGE_KEY, 'rec-7')
+
+    await router.push('/')
+
+    expect(router.currentRoute.value.path).toBe('/main/rec-7')
+  })
+
+  it('stays on the sign-in form when the remembered screen is not in the menus', async () => {
+    store.state.creds = { token: 'tok-new', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    store.state.menus = [{ category: 'Admin', submenus: [{ apps: [{ rec_id: 'rec-7' }] }] }]
+    window.localStorage.setItem(LAST_APP_STORAGE_KEY, 'rec-gone')
+
+    await router.push('/')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    window.localStorage.removeItem(LAST_APP_STORAGE_KEY)
+  })
+
+  it('remembers the screen it opens, for the next tab', async () => {
+    store.state.creds = { token: 'tok-new', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+    window.localStorage.removeItem(LAST_APP_STORAGE_KEY)
+
+    await router.push('/main/rec-3')
+
+    expect(window.localStorage.getItem(LAST_APP_STORAGE_KEY)).toBe('rec-3')
+    window.localStorage.removeItem(LAST_APP_STORAGE_KEY)
   })
 })

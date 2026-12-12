@@ -2,7 +2,14 @@ import { defineAsyncComponent } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 import { flushRegistrations } from '@/utils/vue3shim'
-import { needsSession, sessionIsLive, signInLocation } from '@/utils/session'
+import {
+  needsSession,
+  sessionIsLive,
+  signInLocation,
+  rememberedApp,
+  rememberApp,
+  hasApp,
+} from '@/utils/session'
 import store from '@/store/store'
 
 /**
@@ -121,10 +128,32 @@ const router = createRouter({
  * A token past its `expires_at` — the moment `nyx_rest` drops it in Redis — counts as no session:
  * the API would refuse every call of the page, so the page is not mounted.
  */
+/**
+ * The screen the guard sends an already signed-in caller to: the one left last time, as long as the
+ * restored menus still offer it.
+ */
+function landingScreen(state) {
+  const recId = rememberedApp();
+  return recId && hasApp(state.menus, recId) ? '/main/' + recId : null;
+}
+
 router.beforeEach((to) => {
-  if (!needsSession(to.path)) return true;
+  if (!needsSession(to.path)) {
+    // The sign-in screen, opened while the browser holds a live session: that session came from
+    // another tab or from a previous window, and the answer is the console — not a second form.
+    if (to.path === '/' && sessionIsLive(store.state)) {
+      return landingScreen(store.state) || true;
+    }
+    return true;
+  }
   if (sessionIsLive(store.state)) return true;
   return signInLocation(store.state, to.fullPath);
+});
+
+/** Remembers the application of each screen opened, so the next tab can land on it. */
+router.afterEach((to) => {
+  const target = String(to.path || '');
+  if (target.indexOf('/main/') === 0) rememberApp(target.slice('/main/'.length));
 });
 
 export default router
