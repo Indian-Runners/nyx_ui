@@ -1,3 +1,7 @@
+## V3.6.59 12/Dec/2026
+* **The runner's own control route is not offered a button.** `camel4:v1.5` adds a `RouteControl` route to every worker, and it appears in the monitor like the others — with an Action button that could only fail: stopping it removes the only way to start anything again, and the loader refuses the order. The row now shows a dash instead. Found on the first production screen after the column went live.
+* Tests: 1 case added (`tests/components/camel-routes.spec.js`). **903 tests**.
+
 ## V3.6.58 12/Dec/2026
 * **A route can be stopped and started from the monitor.** The new `Action` column posts an order on the broker queue `ROUTE_CONTROL` through `/sendmessage`; the runner added in `camel4:v1.5` consumes it with a per-workflow JMS selector, applies it with the context's `RouteController` and republishes the route status immediately, so the row flips on the next load. No redeploy, no JMX endpoint, no new REST route.
 * **Administrators only, deliberately.** `/sendmessage` accepts destinations outside its allowlist from administrators only, and `ROUTE_CONTROL` is not in that list: opening it to the `camel` privilege is a `nyx_rest` decision, not a console one. The column is hidden for the other accounts rather than shown and then refused.

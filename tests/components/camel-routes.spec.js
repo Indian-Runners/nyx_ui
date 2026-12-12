@@ -527,6 +527,35 @@ describe('CamelRoutes — controle des routes', () => {
     expect(wrapper.find('.el-button--danger').exists()).toBe(false)
   })
 
+  it('n offre pas de bouton pour la route de controle du runner', async () => {
+    routed({
+      buckets: [
+        {
+          key: 'RouteControl',
+          reported: { value: Date.now() - 1000 },
+          latest: {
+            hits: {
+              hits: [
+                {
+                  _source: {
+                    RouteId: 'RouteControl',
+                    State: 'Started',
+                    EndpointUri: 'jms://queue:ROUTE_CONTROL',
+                    workflow: 'CamelWorker1',
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+    })
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.isControlRoute(wrapper.vm.rows[0])).toBe(true)
+    expect(wrapper.find('.el-button--danger').exists()).toBe(false)
+  })
+
   it('n envoie pas deux fois la meme consigne pendant l attente', async () => {
     routed()
     const { wrapper } = await mountRoutes()
