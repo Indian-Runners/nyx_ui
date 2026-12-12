@@ -65,6 +65,30 @@ const searchResponse = (buckets = null) => ({
               },
             },
             {
+              key: 'ModuleInfo',
+              doc_count: 1,
+              reported: { value: Date.now() - 4000 },
+              latest: {
+                hits: {
+                  hits: [
+                    {
+                      _source: {
+                        RouteId: 'ModuleInfo',
+                        State: 'Started',
+                        EndpointUri: 'timer://lifesign?period=5000',
+                        Uptime: '5m10s',
+                        workflow: 'CamelWorker1',
+                        ExchangesTotal: 42,
+                        ExchangesFailed: 0,
+                        ExchangesInflight: 0,
+                        MeanProcessingTime: 1,
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
               key: 'ConvertNyxModuleInfo',
               doc_count: 1,
               reported: { value: Date.now() - 90000 },
@@ -172,8 +196,8 @@ describe('CamelRoutes — lignes', () => {
     axios.post.mockResolvedValue(searchResponse())
     const { wrapper } = await mountRoutes()
 
-    expect(wrapper.vm.rows.length).toBe(2)
-    const [plc, convert] = wrapper.vm.rows
+    expect(wrapper.vm.rows.length).toBe(3)
+    const [plc, , convert] = wrapper.vm.rows
     expect(plc).toMatchObject({
       routeId: 'PLCLOG1',
       workflow: 'CamelWorker1',
@@ -193,8 +217,9 @@ describe('CamelRoutes — lignes', () => {
     const { wrapper } = await mountRoutes()
 
     // 90 s entre le dernier document et maintenant
-    expect(wrapper.vm.rows[1].ageSeconds).toBeGreaterThanOrEqual(89)
-    expect(wrapper.vm.rows[1].ageSeconds).toBeLessThanOrEqual(91)
+    const convert = wrapper.vm.rows.find(r => r.routeId === 'ConvertNyxModuleInfo')
+    expect(convert.ageSeconds).toBeGreaterThanOrEqual(89)
+    expect(convert.ageSeconds).toBeLessThanOrEqual(91)
   })
 
   it('supporte un agregat vide ou un bucket sans hit', async () => {
@@ -217,13 +242,13 @@ describe('CamelRoutes — lignes', () => {
     expect(wrapper.vm.filteredRows.map(r => r.routeId)).toEqual(['ConvertNyxModuleInfo'])
 
     wrapper.vm.filter = 'camelworker'
-    expect(wrapper.vm.filteredRows.length).toBe(2)
+    expect(wrapper.vm.filteredRows.length).toBe(3)
 
     wrapper.vm.filter = 'stopped'
     expect(wrapper.vm.filteredRows.map(r => r.routeId)).toEqual(['ConvertNyxModuleInfo'])
 
     wrapper.vm.filter = ''
-    expect(wrapper.vm.filteredRows.length).toBe(2)
+    expect(wrapper.vm.filteredRows.length).toBe(3)
   })
 })
 
@@ -232,10 +257,10 @@ describe('CamelRoutes — signaux', () => {
     axios.post.mockResolvedValue(searchResponse())
     const { wrapper } = await mountRoutes()
 
-    expect(wrapper.vm.rows.length).toBe(2)
-    expect(wrapper.vm.startedCount).toBe(1)
+    expect(wrapper.vm.rows.length).toBe(3)
+    expect(wrapper.vm.startedCount).toBe(2)
     expect(wrapper.vm.stoppedRows.map(r => r.routeId)).toEqual(['ConvertNyxModuleInfo'])
-    expect(wrapper.vm.totalExchanges).toBe(15)
+    expect(wrapper.vm.totalExchanges).toBe(57)
     expect(wrapper.vm.totalFailed).toBe(2)
     expect(wrapper.vm.workflows).toEqual(['CamelWorker1'])
   })
@@ -249,7 +274,7 @@ describe('CamelRoutes — signaux', () => {
     expect(byKey.routes.color).toBe('var(--el-text-color-primary, #303133)')
     expect(byKey.exchanges.color).toBe('#f56c6c') // failures present
     expect(byKey.stopped.color).toBe('#f56c6c') // one route not started
-    expect(byKey.started.color).toBe('#e6a23c') // 1 of 2
+    expect(byKey.started.color).toBe('#e6a23c') // 2 of 3
   })
 
   it('n affiche pas de vert quand aucune route ne remonte', async () => {
@@ -265,7 +290,8 @@ describe('CamelRoutes — signaux', () => {
     axios.post.mockResolvedValue(searchResponse())
     const { wrapper } = await mountRoutes()
 
-    const [plc, convert] = wrapper.vm.rows
+    const plc = wrapper.vm.rows.find(r => r.routeId === 'PLCLOG1')
+    const convert = wrapper.vm.rows.find(r => r.routeId === 'ConvertNyxModuleInfo')
     expect(wrapper.vm.rowClass({ row: plc })).toBe('')
     expect(wrapper.vm.rowClass({ row: convert })).toBe('route-ko')
 
@@ -315,6 +341,61 @@ describe('CamelRoutes — affichage', () => {
   })
 })
 
+describe('CamelRoutes — source de la route', () => {
+  it('lit le schema du endpoint, et rien quand il n y en a pas', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.sourceScheme('jms://queue:PLCLOG1')).toBe('jms')
+    expect(wrapper.vm.sourceScheme('timer://lifesign?period=5000')).toBe('timer')
+    expect(wrapper.vm.sourceScheme('file:/data/in?noop=true')).toBe('file')
+    expect(wrapper.vm.sourceScheme('https://host/api')).toBe('https')
+    expect(wrapper.vm.sourceScheme('direct:start')).toBe('direct')
+    expect(wrapper.vm.sourceScheme('')).toBe('')
+    expect(wrapper.vm.sourceScheme(null)).toBe('')
+    // no colon: a bare name, not a scheme
+    expect(wrapper.vm.sourceScheme('route1')).toBe('')
+    // a path before the colon is not a scheme
+    expect(wrapper.vm.sourceScheme('/data/in:file')).toBe('')
+  })
+
+  it('donne une couleur par famille, et la meme pour la meme famille', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    const broker = wrapper.vm.sourceColour('jms')
+    expect(wrapper.vm.sourceColour('amqp')).toBe(broker) // same family
+    expect(wrapper.vm.sourceColour('timer')).not.toBe(broker)
+    expect(wrapper.vm.sourceColour('file')).not.toBe(broker)
+    expect(wrapper.vm.sourceColour('timer')).toBe(wrapper.vm.sourceColour('quartz'))
+    // unknown scheme: one neutral colour, not a random one
+    expect(wrapper.vm.sourceColour('controlbus')).toBe('#606266')
+    expect(wrapper.vm.sourceColour('')).toBe('#606266')
+  })
+
+  it('porte la source sur la ligne et la rend en pastille coloree', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.vm.rows.map(r => r.source)).toEqual(['jms', 'timer', 'jms'])
+    const badges = wrapper.findAll('.src')
+    expect(badges.length).toBe(3)
+    expect(badges[0].text()).toBe('jms')
+    expect(badges[1].text()).toBe('timer')
+    // the background is the family colour, on the element itself
+    expect(badges[1].attributes('style')).toContain('rgb(46, 158, 91)')
+  })
+
+  it('trouve une route par sa source', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    wrapper.vm.filter = 'timer'
+    expect(wrapper.vm.filteredRows.map(r => r.routeId)).toEqual(['ModuleInfo'])
+  })
+})
+
 describe('CamelRoutes — erreurs', () => {
   it('explique un index jamais alimente', async () => {
     axios.post.mockResolvedValue({ status: 200, data: { error: 'index_not_found_exception' } })
@@ -345,7 +426,7 @@ describe('CamelRoutes — erreurs', () => {
     await wrapper.vm.load()
     await flushPromises()
     expect(wrapper.vm.error).toBe('')
-    expect(wrapper.vm.rows.length).toBe(2)
+    expect(wrapper.vm.rows.length).toBe(3)
   })
 })
 

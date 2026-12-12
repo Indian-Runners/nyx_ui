@@ -20,7 +20,9 @@
           </span>
         </el-col>
         <el-col :span="10" style="text-align:right;white-space:nowrap;">
-          <span class="panel-meta" v-if="lastUpdate">{{ $t('camels.updated') }} {{ lastUpdate }}</span>
+          <!-- The label and the button sat against each other: `.panel-meta` only carries a
+               left margin, so "updated 16:34:44" ended on the button's own padding. -->
+          <span class="panel-meta updated" v-if="lastUpdate">{{ $t('camels.updated') }} {{ lastUpdate }}</span>
           <el-button size="small" :icon="$icons.Refresh" :loading="loading" @click="load()">
             {{ $t('camels.refresh') }}
           </el-button>
@@ -79,8 +81,19 @@
             <el-tag size="small" :type="stateTag(scope.row.state)">{{ scope.row.state }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="endpoint" :label="$t('camels.col_from')" min-width="220" show-overflow-tooltip>
-          <template #default="scope"><span class="mono">{{ scope.row.endpoint }}</span></template>
+        <el-table-column prop="endpoint" :label="$t('camels.col_from')" min-width="240" show-overflow-tooltip>
+          <template #default="scope">
+            <!-- The consumer kind, colour-coded: `jms:` and `timer:` fail for different reasons, and
+                 reading a green timer next to a blue queue is faster than parsing the URI. -->
+            <el-tag
+              v-if="scope.row.source"
+              size="small"
+              effect="dark"
+              class="src"
+              :style="{ backgroundColor: sourceColour(scope.row.source), borderColor: sourceColour(scope.row.source) }"
+            >{{ scope.row.source }}</el-tag>
+            <span class="mono">{{ scope.row.endpoint }}</span>
+          </template>
         </el-table-column>
         <el-table-column prop="uptime" :label="$t('camels.col_uptime')" width="100"></el-table-column>
         <el-table-column prop="exchanges" :label="$t('camels.col_exchanges')" width="110" align="right" sortable></el-table-column>
@@ -177,7 +190,8 @@ export default {
           (row.routeId || "").toLowerCase().indexOf(needle) >= 0 ||
           (row.endpoint || "").toLowerCase().indexOf(needle) >= 0 ||
           (row.workflow || "").toLowerCase().indexOf(needle) >= 0 ||
-          (row.state || "").toLowerCase().indexOf(needle) >= 0
+          (row.state || "").toLowerCase().indexOf(needle) >= 0 ||
+          (row.source || "").toLowerCase().indexOf(needle) >= 0
       );
     },
     startedCount() {
@@ -363,11 +377,13 @@ export default {
         const src = (hits[0] && hits[0]._source) || {};
         const reportedMs =
           bucket.reported && bucket.reported.value != null ? Number(bucket.reported.value) : null;
+        const endpoint = src.EndpointUri || "";
         return {
           routeId: bucket.key,
           workflow: src.workflow || "",
           state: src.State || "Unknown",
-          endpoint: src.EndpointUri || "",
+          endpoint,
+          source: this.sourceScheme(endpoint),
           uptime: src.Uptime || "",
           exchanges: this.number(src.ExchangesTotal),
           completed: this.number(src.ExchangesCompleted),
@@ -381,6 +397,43 @@ export default {
           ageSeconds: reportedMs ? Math.max(0, Math.round((now - reportedMs) / 1000)) : null
         };
       });
+    },
+    /**
+     * The scheme of a Camel endpoint URI: `jms://queue:PLCLOG1` -> `jms`, `direct:start` -> `direct`.
+     *
+     * An empty string when there is no scheme to read (an empty URI, or a bare route name): the
+     * screen then shows no badge rather than inventing one.
+     */
+    sourceScheme(uri) {
+      const value = String(uri || "");
+      const cut = value.indexOf(":");
+      if (cut <= 0) return "";
+      const scheme = value.slice(0, cut).toLowerCase();
+      // `file:/data/in` and `jms://queue:PLCLOG1` both split on the first colon; a URI carrying a
+      // path or a space before it is not a scheme at all.
+      if (scheme.indexOf("/") >= 0 || scheme.indexOf(" ") >= 0) return "";
+      return scheme;
+    },
+    /**
+     * The badge colour of one consumer scheme.
+     *
+     * Literal colours, not theme variables: these are category swatches carrying white text, and
+     * they have to mean the same thing in light and dark mode — a variable would repaint them
+     * differently per theme, which is exactly what a legend must not do. The families are what an
+     * operator triages by: the broker, a clock, a file system, HTTP, in-JVM hops, and the rest.
+     */
+    sourceColour(scheme) {
+      const families = {
+        jms: "#1f6feb", amqp: "#1f6feb", mqtt: "#1f6feb", kafka: "#1f6feb", rabbitmq: "#1f6feb", activemq: "#1f6feb",
+        timer: "#2e9e5b", quartz: "#2e9e5b", cron: "#2e9e5b", scheduler: "#2e9e5b",
+        file: "#a86b00", ftp: "#a86b00", sftp: "#a86b00", smb: "#a86b00",
+        http: "#7b3fbf", https: "#7b3fbf", rest: "#7b3fbf", netty: "#7b3fbf",
+        "rest-api": "#7b3fbf", "netty-http": "#7b3fbf",
+        direct: "#00838f", seda: "#00838f", vm: "#00838f",
+        sql: "#b23c17", jdbc: "#b23c17", "sql-stored": "#b23c17",
+        log: "#6b7280", mock: "#6b7280", dataset: "#6b7280", dataformat: "#6b7280"
+      };
+      return families[String(scheme || "").toLowerCase()] || "#606266";
     },
     number(value) {
       const parsed = Number(value);
@@ -494,9 +547,17 @@ export default {
   color: #909399;
   margin-left: 8px;
 }
+.updated {
+  margin-right: 14px;
+  vertical-align: middle;
+}
 .mono {
   font-family: Menlo, Consolas, monospace;
   font-size: 11px;
+}
+.src {
+  margin-right: 6px;
+  font-family: Menlo, Consolas, monospace;
 }
 .empty {
   text-align: center;

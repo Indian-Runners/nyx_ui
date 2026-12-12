@@ -1,5 +1,10 @@
 # Version History
 
+## V3.6.57 12/Dec/2026
+* **The route monitor breathes.** The "updated HH:MM:SS" label touched the Refresh button: `.panel-meta` carries a left margin only, so the label ended on the button's own padding and the pair read as one string. 14 px between them, and the label is vertically centred on the button.
+* **The consumer kind is colour-coded.** A badge in front of the `from` URI names the scheme (`jms`, `timer`, `file`, `https`, `direct`, …) and paints it by family — broker, clock, file system, HTTP, in-JVM hop, SQL — so a green timer next to a blue queue is read without parsing the URI. The colours are literals on purpose: they are category swatches with white text and must mean the same thing in light and dark mode, which a theme variable would break. An unknown scheme gets one neutral grey rather than a colour that implies a family, and a URI with no scheme gets no badge.
+* Presentation only: no query, no column and no counter changed. The filter also matches the scheme. Tests: 4 cases added to `tests/components/camel-routes.spec.js` (scheme extraction, family colours, badge rendering, filtering). **896 tests**.
+
 ## V3.6.56 12/Dec/2026
 * **The Camel routes have a monitor.** A new `internal` screen (`CamelRoutes`, granted by the `camel` privilege or `admin`) lists the worker's routes with their state, `from` endpoint, uptime, exchange counters, failures, mean processing time and the age of their last report; it refreshes every 5 s.
 * The source is `nyx_route_info-*`, an index the platform already maintains: `CamelContextLoader` (in the `camel4` image) reads its own route MBeans every 5 s and publishes the attribute maps to the broker topic `ROUTE_STATUS`, and a Node-RED flow bulk-indexes one document per `(workflow, RouteId)` — a stable `_id`, so each publish updates the document instead of appending. No JMX endpoint, no new API route, no polling of the worker.
