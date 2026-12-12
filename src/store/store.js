@@ -115,6 +115,12 @@ export default createStore({
     redirection: null,
     passwordRules: null,
     searchCache: {},
+    // The `filters` getter existed but the state field did not: a screen reading it before the
+    // first sign-in got `undefined`, which the query bar had to guard against.
+    filters: [],
+    // Set by `App.vue` when the API answers `MUST_CHANGE_PASSWORD`: the sign-in screen opens its
+    // change panel instead of asking for the password again. Reset by `login`.
+    forcePasswordChange: false,
     wsObject:{"check_alive":false, "socket":null}
   },
   getters: {
@@ -283,6 +289,9 @@ export default createStore({
     login(state, payload) {
       state.initialized = false;
       state.menuOpen = true;
+      // A sign-in is the end of any interrupted session: the change panel of `Login.vue` is opened
+      // by `MUST_CHANGE_PASSWORD`, not left open from a previous attempt.
+      state.forcePasswordChange = false;
       state.creds = payload.data.cred;
       // The theme saved on the account prevails: it is applied as soon as the session is restored
       // and copied locally, so that the next load paints just before login.
@@ -420,6 +429,22 @@ export default createStore({
       } catch (e) {
         /* storage refused: nothing to purge */
       }
+
+      /* The session also lives in memory, and it has to go with the stored copy: `Main.vue` only
+       * validates a restored session when `currentSubCategory` is empty, so a store left full let
+       * the Back button reopen the console on a token that no longer worked — the frame, the menu,
+       * then one refusal per table, instead of the sign-in screen. `hasPrivilege` stays callable so
+       * that a component torn down after the logout cannot throw on it. */
+      state.creds = { hasPrivilege: () => false };
+      state.menus = [];
+      state.filteredmenus = [];
+      state.apps = [];
+      state.privileges = [];
+      state.filters = [];
+      state.currentSubCategory = null;
+      state.activeApp = null;
+      state.initialized = false;
+      state.passwordRules = null;
     },
     changeContainerSize(state, payload) {
       state.containerSize = payload.data;

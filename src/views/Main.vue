@@ -591,6 +591,9 @@ export default {
           }
         }
         catch (e){ // eslint-disable-line no-unused-vars
+          /* A refused token is reported by the interceptor of `App.vue`, which ends the session and
+           * says so; anything else — the API down, an HTML page served by the proxy — leaves the
+           * store without a session, and the block below sends the user to the sign-in screen. */
         }
     }
 

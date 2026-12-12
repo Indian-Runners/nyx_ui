@@ -247,6 +247,44 @@ describe('logout', () => {
       delete global.window
     }
   })
+
+  it('forgets the session held in memory, so the Back button cannot reopen it', () => {
+    // `Main.vue` only validates a restored session when `currentSubCategory` is empty: a store left
+    // full reopened the console on a dead token — the frame, the menu, then one refusal per table.
+    store.replaceState({
+      ...freshState(),
+      menus: [{ category: 'Reports' }],
+      filteredmenus: menus(app('YUL', 'id1')),
+      apps: [app('YUL', 'id1')],
+      privileges: ['user'],
+      filters: [{ id: 'f1' }],
+      currentSubCategory: { title: 'YUL' },
+      activeApp: app('YUL', 'id1'),
+      initialized: true,
+      passwordRules: { length: {} },
+    })
+
+    store.commit('logout')
+
+    expect(store.state.creds).toEqual({ hasPrivilege: expect.any(Function) })
+    expect(store.state.menus).toEqual([])
+    expect(store.state.filteredmenus).toEqual([])
+    expect(store.state.apps).toEqual([])
+    expect(store.state.privileges).toEqual([])
+    expect(store.state.filters).toEqual([])
+    expect(store.state.currentSubCategory).toBeNull()
+    expect(store.state.activeApp).toBeNull()
+    expect(store.state.initialized).toBe(false)
+    expect(store.state.passwordRules).toBeNull()
+  })
+
+  it('leaves a component torn down after the logout able to ask for a privilege', () => {
+    // `creds.hasPrivilege` is called from screens that outlive the mutation by a tick.
+    store.state.creds.hasPrivilege = () => true
+    store.commit('logout')
+
+    expect(store.state.creds.hasPrivilege('admin')).toBe(false)
+  })
 })
 
 describe('changeApp', () => {
