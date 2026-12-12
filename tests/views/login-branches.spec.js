@@ -205,6 +205,90 @@ describe('Login — apres l authentification', () => {
   })
 })
 
+/**
+ * A session interrupted by `MUST_CHANGE_PASSWORD` — a password an administrator has just reset.
+ *
+ * `App.vue` sends the console here with the token kept in the store: the API only lets that token
+ * reach the change route and the logout, so the panel opens on arrival and posts with it. Until
+ * now nothing read the flag and the user was left with a red toast carrying the raw code.
+ */
+describe('Login — le mot de passe provisoire', () => {
+  it('ouvre le panneau de changement quand la session a ete interrompue', async () => {
+    axios.get.mockResolvedValue({ data: { error: '', welcome: 'W', icon: 'f' } })
+    store.replaceState({
+      ...store.state,
+      creds: { token: 'tok-provisional' },
+      forcePasswordChange: true,
+      redirection: '/main/rec-9',
+    })
+
+    const { wrapper } = await mountLogin()
+
+    expect(wrapper.vm.forceChange).toBe(true)
+    expect(wrapper.find('.login-card.force').exists()).toBe(true)
+    // the flag is consumed: a later visit to the sign-in screen shows the form again
+    expect(store.state.forcePasswordChange).toBe(false)
+  })
+
+  it('n ouvre rien de tel sur une visite ordinaire', async () => {
+    axios.get.mockResolvedValue({ data: { error: '', welcome: 'W', icon: 'f' } })
+
+    const { wrapper } = await mountLogin()
+
+    expect(wrapper.vm.forceChange).toBe(false)
+    expect(wrapper.find('.login-card.force').exists()).toBe(false)
+  })
+
+  it('ramene a la page interrompue une fois le mot de passe choisi', async () => {
+    axios.get.mockResolvedValue({ data: { error: '', welcome: 'W', icon: 'f' } })
+    axios.post.mockResolvedValue({ data: { error: '' } })
+    store.replaceState({
+      ...store.state,
+      creds: { token: 'tok-provisional' },
+      forcePasswordChange: true,
+      redirection: '/main/rec-9',
+    })
+
+    const { wrapper, router } = await mountLogin()
+    wrapper.vm.newPassword = { current: 'provisional', first: 'a-longer-secret', second: 'a-longer-secret', error: '' }
+
+    wrapper.vm.submitNewPassword()
+    await flushPromises()
+
+    // the change is posted with the token the session kept
+    expect(axios.post).toHaveBeenCalledWith(
+      'api/v1/cred/changepassword?token=tok-provisional',
+      { old_password: 'provisional', new_password: 'a-longer-secret' },
+    )
+    expect(router.currentRoute.value.path).toBe('/main/rec-9')
+    expect(store.state.redirection).toBeNull()
+    expect(wrapper.vm.forceChange).toBe(false)
+  })
+
+  it('reste sur le panneau quand le changement echoue', async () => {
+    axios.get.mockResolvedValue({ data: { error: '', welcome: 'W', icon: 'f' } })
+    axios.post.mockRejectedValue({ response: { data: { error: 'wrongpassword' } } })
+    store.replaceState({
+      ...store.state,
+      creds: { token: 'tok-provisional' },
+      forcePasswordChange: true,
+      redirection: '/main/rec-9',
+    })
+
+    const { wrapper, router } = await mountLogin()
+    wrapper.vm.newPassword = { current: 'faux', first: 'a-longer-secret', second: 'a-longer-secret', error: '' }
+
+    wrapper.vm.submitNewPassword()
+    await flushPromises()
+
+    expect(wrapper.vm.newPassword.error).toBe('wrongpassword')
+    expect(wrapper.vm.forceChange).toBe(true)
+    expect(router.currentRoute.value.path).toBe('/')
+    // the target is still there for the next attempt
+    expect(store.state.redirection).toBe('/main/rec-9')
+  })
+})
+
 describe('Login — le pre-remplissage de developpement', () => {
   it('lit `user` et `password` dans l URL', async () => {
     axios.get.mockResolvedValue({ data: { error: '', welcome: 'W', icon: 'f' } })
