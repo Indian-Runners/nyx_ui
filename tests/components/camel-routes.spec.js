@@ -120,13 +120,14 @@ const searchResponse = (buckets = null) => ({
 
 async function mountRoutes(payload = {}) {
   const message = { error: vi.fn(), success: vi.fn() }
+  const notify = vi.fn()
   const mounted = await mountView(CamelRoutes, {
     at: '/main/rec-camel',
     props: { config: config(payload) },
-    mocks: { $message: message, $notify: vi.fn() },
+    mocks: { $message: message, $notify: notify },
   })
   await flushPromises()
-  return { ...mounted, message }
+  return { ...mounted, message, notify }
 }
 
 beforeEach(() => {
@@ -450,5 +451,90 @@ describe('CamelRoutes — rafraichissement', () => {
     // `beforeUnmount` cleared the interval: 15 s of timers change nothing
     await vi.advanceTimersByTimeAsync(15000)
     expect(axios.post).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('CamelRoutes — controle des routes', () => {
+  /** L'ordre part sur /sendmessage, la recherche sur generic_search : deux reponses differentes. */
+  const routed = (payload = {}) =>
+    axios.post.mockImplementation((url) =>
+      String(url).indexOf('sendmessage') >= 0
+        ? Promise.resolve({ status: 200, data: { error: '' } })
+        : Promise.resolve(searchResponse(payload.buckets))
+    )
+
+  it('arrete une route demarree, demarre une route arretee', async () => {
+    routed()
+    const { wrapper } = await mountRoutes()
+
+    const started = wrapper.vm.rows.find(r => r.routeId === 'PLCLOG1')
+    const stopped = wrapper.vm.rows.find(r => r.routeId === 'ConvertNyxModuleInfo')
+    expect(wrapper.vm.controlAction(started)).toBe('stop')
+    expect(wrapper.vm.controlAction(stopped)).toBe('start')
+  })
+
+  it('poste la consigne sur ROUTE_CONTROL avec le workflow de la ligne', async () => {
+    routed()
+    const { wrapper } = await mountRoutes()
+
+    const row = wrapper.vm.rows.find(r => r.routeId === 'ConvertNyxModuleInfo')
+    wrapper.vm.sendControl(row)
+    await flushPromises()
+
+    const call = axios.post.mock.calls.find(c => String(c[0]).indexOf('sendmessage') >= 0)
+    expect(call).toBeTruthy()
+    expect(call[0]).toContain('sendmessage?token=tok')
+    expect(call[1].destination).toBe('/queue/ROUTE_CONTROL')
+    expect(JSON.parse(call[1].headers)).toEqual({ workflow: 'CamelWorker1' })
+    expect(JSON.parse(call[1].body)).toEqual({ routeId: 'ConvertNyxModuleInfo', action: 'start' })
+  })
+
+  it('ne poste rien pour une ligne sans workflow', async () => {
+    routed()
+    const { wrapper } = await mountRoutes()
+
+    wrapper.vm.sendControl({ routeId: 'Orpheline', workflow: '', state: 'Started' })
+    await flushPromises()
+    expect(axios.post.mock.calls.filter(c => String(c[0]).indexOf('sendmessage') >= 0)).toHaveLength(0)
+  })
+
+  it('signale un refus du rest sans casser l ecran', async () => {
+    axios.post.mockImplementation((url) =>
+      String(url).indexOf('sendmessage') >= 0
+        ? Promise.resolve({ status: 403, data: { error: 'destination not allowed' } })
+        : Promise.resolve(searchResponse())
+    )
+    const { wrapper, notify } = await mountRoutes()
+
+    const row = wrapper.vm.rows.find(r => r.routeId === 'PLCLOG1')
+    wrapper.vm.sendControl(row)
+    await flushPromises()
+
+    expect(notify).toHaveBeenCalled()
+    expect(notify.mock.calls[0][0].type).toBe('error')
+    expect(wrapper.vm.rows.length).toBe(3)
+  })
+
+  it('cache le bouton aux comptes non administrateurs', async () => {
+    resetStore({
+      apiurl: 'api/v1/',
+      creds: { token: 'tok', user: { language: 'en', privileges: ['camel'], id: 'u-2', login: 'bob' } },
+    })
+    routed()
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.canControl).toBe(false)
+    expect(wrapper.find('.el-button--danger').exists()).toBe(false)
+  })
+
+  it('n envoie pas deux fois la meme consigne pendant l attente', async () => {
+    routed()
+    const { wrapper } = await mountRoutes()
+
+    const row = wrapper.vm.rows.find(r => r.routeId === 'PLCLOG1')
+    wrapper.vm.pending[row.routeId] = true
+    wrapper.vm.sendControl(row)
+    await flushPromises()
+    expect(axios.post.mock.calls.filter(c => String(c[0]).indexOf('sendmessage') >= 0)).toHaveLength(0)
   })
 })
