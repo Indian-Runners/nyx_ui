@@ -98,3 +98,117 @@ export function signInLocation(state, fullPath) {
   }
   return '/';
 }
+
+/** Where `Login.vue` writes the answer of a successful sign-in. Shared by every tab of the origin. */
+export const SESSION_STORAGE_KEY = 'authResponse';
+
+/** The screen a session was last on, so a new tab can land there instead of on the sign-in form. */
+export const LAST_APP_STORAGE_KEY = 'nyxLastApp';
+
+/** `window.localStorage`, or `null` where it is refused (private mode, blocked cookies). */
+function storageOf(storage) {
+  if (storage) return storage;
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * The `data` of the answer a previous sign-in left in localStorage, or `null`.
+ *
+ * `Login.vue` has always written that answer to localStorage, but only `Main.vue` read it — on a
+ * screen the route guard refuses to mount without a session. So a second tab, a bookmark or a
+ * window reopened on `/#/main/…` all landed on the sign-in form while the token was still alive in
+ * Redis, and the user signed in again for nothing. The guard now asks this before mounting.
+ *
+ * `null` when there is nothing usable: no storage, no key, unreadable JSON, no token, or a token
+ * past the `expires_at` the API published with it. A token **without** `expires_at` is restored —
+ * it comes from a session opened before `nyx_rest` sent that field, and the first refused call
+ * still ends it.
+ */
+export function storedSessionData(storage, now) {
+  const store = storageOf(storage);
+  if (!store) return null;
+  let raw = null;
+  try {
+    raw = store.getItem(SESSION_STORAGE_KEY);
+  } catch (e) {
+    return null;
+  }
+  if (!raw) return null;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+  const data = parsed && parsed.data;
+  if (!data || !data.cred || !data.cred.token) return null;
+  const seconds = data.cred.expires_at;
+  if (seconds) {
+    const expiry = Number(seconds) * 1000;
+    const moment = now === undefined ? Date.now() : now;
+    if (isFinite(expiry) && expiry <= moment) return null;
+  }
+  return data;
+}
+
+/**
+ * Puts a stored session back into the store, before the router mounts.
+ *
+ * Commits the same `login` mutation a sign-in uses, so the menus, the privileges, the theme and
+ * `hasPrivilege` come from one code path. Returns whether a session was restored; `main.js` calls
+ * it once at boot. Nothing is validated here: `Main.vue` asks the API for `/status` and a refused
+ * token ends the session through the interceptor, exactly as it does today.
+ */
+export function restoreSession(store, storage, now) {
+  const data = storedSessionData(storage, now);
+  if (!data) return false;
+  store.commit('login', { data });
+  return true;
+}
+
+/** The application a session was last on, or `null`. */
+export function rememberedApp(storage) {
+  const store = storageOf(storage);
+  if (!store) return null;
+  try {
+    const value = store.getItem(LAST_APP_STORAGE_KEY);
+    return value ? String(value) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Remembers the application of the current screen, for the next tab or the next window. */
+export function rememberApp(recId, storage) {
+  const store = storageOf(storage);
+  if (!store || !recId) return;
+  try {
+    store.setItem(LAST_APP_STORAGE_KEY, String(recId));
+  } catch (e) {
+    /* a storage that refuses the write must not break the navigation */
+  }
+}
+
+/**
+ * Whether the restored menus still offer that application.
+ *
+ * The remembered id survives a privilege change: opening it blindly would mount a screen the API
+ * refuses on every call, so the guard falls back to the sign-in screen instead.
+ */
+export function hasApp(menus, recId) {
+  if (!recId || !Array.isArray(menus)) return false;
+  for (const menu of menus) {
+    const submenus = (menu && menu.submenus) || [];
+    for (const submenu of submenus) {
+      const apps = (submenu && submenu.apps) || [];
+      for (const app of apps) {
+        if (app && app.rec_id === recId) return true;
+      }
+    }
+  }
+  return false;
+}

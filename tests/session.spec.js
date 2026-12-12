@@ -16,6 +16,13 @@ import {
   sessionIsLive,
   needsSession,
   signInLocation,
+  storedSessionData,
+  restoreSession,
+  rememberedApp,
+  rememberApp,
+  hasApp,
+  SESSION_STORAGE_KEY,
+  LAST_APP_STORAGE_KEY,
   SESSION_INACTIVE,
   SESSION_PASSWORD,
   SESSION_REFUSED,
@@ -158,5 +165,145 @@ describe('signInLocation', () => {
 
   it('copes with a missing state', () => {
     expect(signInLocation(null, '/main/rec-1')).toBe('/')
+  })
+})
+
+/** A storage that behaves like localStorage, without needing a browser. */
+function fakeStorage(initial = {}) {
+  const values = { ...initial };
+  return {
+    getItem: (key) => (key in values ? values[key] : null),
+    setItem: (key, value) => {
+      values[key] = String(value);
+    },
+    removeItem: (key) => {
+      delete values[key];
+    },
+    values,
+  };
+}
+
+const answer = (overrides = {}) => ({
+  data: {
+    cred: { token: 'tok-1', ...overrides },
+    menus: [],
+  },
+});
+
+/**
+ * The session a previous sign-in left in localStorage.
+ *
+ * `Login.vue` always stored it; only `Main.vue` read it, behind a guard that refused to mount a
+ * screen without a session — so every new tab asked for a password again.
+ */
+describe('storedSessionData', () => {
+  it('reads back the answer of a previous sign-in', () => {
+    const storage = fakeStorage({ [SESSION_STORAGE_KEY]: JSON.stringify(answer()) });
+
+    const data = storedSessionData(storage);
+
+    expect(data.cred.token).toBe('tok-1');
+  })
+
+  it('refuses what it cannot use, instead of throwing at boot', () => {
+    expect(storedSessionData(fakeStorage())).toBeNull(); // nothing stored
+    expect(storedSessionData(fakeStorage({ [SESSION_STORAGE_KEY]: '{' }))).toBeNull(); // bad JSON
+    expect(storedSessionData(fakeStorage({ [SESSION_STORAGE_KEY]: '{}' }))).toBeNull(); // no data
+    expect(
+      storedSessionData(fakeStorage({ [SESSION_STORAGE_KEY]: JSON.stringify({ data: { cred: {} } }) }))
+    ).toBeNull(); // no token
+    expect(storedSessionData(null)).toBeNull(); // storage refused
+    const throwing = {
+      getItem() {
+        throw new Error('refused');
+      },
+    };
+    expect(storedSessionData(throwing)).toBeNull();
+  })
+
+  it('drops a token past the expiry the API published', () => {
+    const now = 1_800_000_000_000;
+    const live = fakeStorage({
+      [SESSION_STORAGE_KEY]: JSON.stringify(answer({ expires_at: now / 1000 + 60 })),
+    });
+    const dead = fakeStorage({
+      [SESSION_STORAGE_KEY]: JSON.stringify(answer({ expires_at: now / 1000 - 60 })),
+    });
+
+    expect(storedSessionData(live, now)).not.toBeNull();
+    expect(storedSessionData(dead, now)).toBeNull();
+  })
+
+  it('keeps a session stored before the API published an expiry', () => {
+    // `expires_at` arrived with `nyx_rest` 3.23.1: a token stored by an older console has none, and
+    // the first refused call is what ends that session.
+    const storage = fakeStorage({ [SESSION_STORAGE_KEY]: JSON.stringify(answer()) });
+
+    expect(storedSessionData(storage, Date.now())).not.toBeNull();
+  })
+})
+
+describe('restoreSession', () => {
+  it('commits the sign-in a session needs, so the menus and privileges come back with it', () => {
+    const storage = fakeStorage({ [SESSION_STORAGE_KEY]: JSON.stringify(answer()) });
+    const commits = [];
+    const store = { commit: (type, payload) => commits.push([type, payload]) };
+
+    expect(restoreSession(store, storage)).toBe(true);
+    expect(commits).toHaveLength(1);
+    expect(commits[0][0]).toBe('login');
+    expect(commits[0][1].data.cred.token).toBe('tok-1');
+  })
+
+  it('does nothing when there is nothing to restore', () => {
+    const commits = [];
+    const store = { commit: (type, payload) => commits.push([type, payload]) };
+
+    expect(restoreSession(store, fakeStorage())).toBe(false);
+    expect(commits).toHaveLength(0);
+  })
+})
+
+describe('rememberedApp', () => {
+  it('remembers the screen a session was on', () => {
+    const storage = fakeStorage();
+
+    expect(rememberedApp(storage)).toBeNull();
+    rememberApp('rec-42', storage);
+    expect(rememberedApp(storage)).toBe('rec-42');
+    expect(storage.values[LAST_APP_STORAGE_KEY]).toBe('rec-42');
+  })
+
+  it('survives a storage that refuses to read or write', () => {
+    const storage = {
+      getItem() {
+        throw new Error('refused');
+      },
+      setItem() {
+        throw new Error('refused');
+      },
+    };
+
+    expect(rememberedApp(storage)).toBeNull();
+    expect(() => rememberApp('rec-1', storage)).not.toThrow();
+    expect(() => rememberApp('rec-1', null)).not.toThrow();
+  })
+})
+
+describe('hasApp', () => {
+  const menus = [
+    { category: 'apps', submenus: [{ apps: [{ rec_id: 'rec-1' }] }] },
+    { category: 'Admin', submenus: [{ apps: [{ rec_id: 'rec-2' }, {}] }] },
+  ];
+
+  it('finds an application in the restored menus', () => {
+    expect(hasApp(menus, 'rec-1')).toBe(true);
+    expect(hasApp(menus, 'rec-2')).toBe(true);
+  })
+
+  it('answers no for an id the menus no longer offer', () => {
+    expect(hasApp(menus, 'rec-3')).toBe(false);
+    expect(hasApp(menus, '')).toBe(false);
+    expect(hasApp(null, 'rec-1')).toBe(false);
   })
 })
