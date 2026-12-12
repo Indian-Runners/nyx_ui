@@ -12,6 +12,8 @@ import { describe, it, expect } from 'vitest'
 import {
   refusalKind,
   sessionToken,
+  sessionExpiry,
+  sessionIsLive,
   needsSession,
   signInLocation,
   SESSION_INACTIVE,
@@ -74,6 +76,51 @@ describe('sessionToken', () => {
     expect(sessionToken({})).toBeNull()
     expect(sessionToken(null)).toBeNull()
     expect(sessionToken(undefined)).toBeNull()
+  })
+})
+
+describe('sessionExpiry', () => {
+  it('reads the API expiry, in seconds, as milliseconds', () => {
+    // `cred.expires_at` is epoch seconds, as nyx_rest publishes it.
+    expect(sessionExpiry({ creds: { expires_at: 1767225600 } })).toBe(1767225600000)
+  })
+
+  it('answers null when the API said nothing', () => {
+    // A console signed in before the field existed must keep working as it did.
+    expect(sessionExpiry({ creds: { token: 'abc' } })).toBeNull()
+    expect(sessionExpiry({ creds: { expires_at: 0 } })).toBeNull()
+    expect(sessionExpiry({ creds: { expires_at: 'nonsense' } })).toBeNull()
+    expect(sessionExpiry({})).toBeNull()
+    expect(sessionExpiry(null)).toBeNull()
+  })
+})
+
+describe('sessionIsLive', () => {
+  const at = (millis) => ({ creds: { token: 'abc', expires_at: millis / 1000 } })
+
+  it('holds while the expiry is ahead', () => {
+    expect(sessionIsLive(at(2000), 1000)).toBe(true)
+  })
+
+  it('does not hold once the expiry is reached', () => {
+    // Redis has dropped the token by then: a page opened with it would fail on every call.
+    expect(sessionIsLive(at(1000), 1000)).toBe(false)
+    expect(sessionIsLive(at(1000), 2000)).toBe(false)
+  })
+
+  it('holds for a session whose expiry is unknown', () => {
+    expect(sessionIsLive({ creds: { token: 'abc' } }, 999999999)).toBe(true)
+  })
+
+  it('does not hold without a token, whatever the expiry', () => {
+    expect(sessionIsLive({ creds: {} }, 1000)).toBe(false)
+    expect(sessionIsLive({ creds: { expires_at: 2000 } }, 1000)).toBe(false)
+    expect(sessionIsLive(null, 1000)).toBe(false)
+  })
+
+  it('reads the browser clock when none is given', () => {
+    expect(sessionIsLive(at(Date.now() + 60000))).toBe(true)
+    expect(sessionIsLive(at(Date.now() - 60000))).toBe(false)
   })
 })
 

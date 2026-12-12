@@ -2,7 +2,7 @@ import { defineAsyncComponent } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 import { flushRegistrations } from '@/utils/vue3shim'
-import { needsSession, sessionToken, signInLocation } from '@/utils/session'
+import { needsSession, sessionIsLive, signInLocation } from '@/utils/session'
 import store from '@/store/store'
 
 /**
@@ -117,10 +117,13 @@ const router = createRouter({
  * The target is remembered in `state.redirection`, which `Login.vue` reads and clears after a
  * successful sign-in: the user comes back to the page they were on instead of the first application
  * of the menu.
+ *
+ * A token past its `expires_at` — the moment `nyx_rest` drops it in Redis — counts as no session:
+ * the API would refuse every call of the page, so the page is not mounted.
  */
 router.beforeEach((to) => {
   if (!needsSession(to.path)) return true;
-  if (sessionToken(store.state)) return true;
+  if (sessionIsLive(store.state)) return true;
   return signInLocation(store.state, to.fullPath);
 });
 

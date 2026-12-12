@@ -330,4 +330,48 @@ describe('App.vue — coquille', () => {
       axios.defaults.adapter = previous
     }
   })
+
+  it('signe la sortie a l echeance que l API annonce', async () => {
+    // `cred.expires_at` (nyx_rest 3.23.1) : la console n'attend plus le premier appel refuse pour
+    // apprendre que la session est finie, elle programme sa deconnexion.
+    const notify = vi.fn()
+    resetStore({
+      creds: { token: 'live', expires_at: Math.floor(Date.now() / 1000) + 60 },
+    })
+
+    const { router } = await mountView(App, {
+      mocks: { $notify: notify },
+      at: '/main/rec-1',
+      stubs: { 'router-view': true },
+    })
+
+    // still signed in a moment before the deadline
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(store.state.creds.token).toBe('live')
+
+    await vi.advanceTimersByTimeAsync(31000)
+    await flushPromises()
+
+    expect(store.state.creds.token).toBeUndefined()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', title: i18n.global.t('ui.bad_token') })
+    )
+  })
+
+  it('n arme rien quand l API n annonce pas d echeance', async () => {
+    // Une console connectee avant ce champ : le refus du premier appel continue de faire le travail.
+    const notify = vi.fn()
+    resetStore({ creds: { token: 'legacy' } })
+
+    await mountView(App, {
+      mocks: { $notify: notify },
+      at: '/main/rec-1',
+      stubs: { 'router-view': true },
+    })
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+
+    expect(store.state.creds.token).toBe('legacy')
+    expect(notify).not.toHaveBeenCalled()
+  })
 })

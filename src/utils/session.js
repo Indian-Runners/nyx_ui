@@ -54,6 +54,34 @@ export function sessionToken(state) {
   return (state && state.creds && state.creds.token) || null;
 }
 
+/**
+ * When the session ends, in epoch milliseconds, or `null` when the API did not say.
+ *
+ * `nyx_rest` 3.23.1 publishes `cred.expires_at` (epoch seconds) with the token: the moment Redis
+ * drops it. A console signed in before that field existed has none, and must keep working exactly
+ * as it did — the refusal of the first call still ends its session.
+ */
+export function sessionExpiry(state) {
+  const seconds = state && state.creds && state.creds.expires_at;
+  if (!seconds) return null;
+  const millis = Number(seconds) * 1000;
+  return isFinite(millis) ? millis : null;
+}
+
+/**
+ * Whether the console holds a session it may render a screen with.
+ *
+ * The expiry is the API's, not the browser clock's opinion: a token past its `expires_at` is one
+ * Redis has already dropped, so a page opened with it would render a frame whose every call is
+ * refused. Checked by the route guard before anything mounts, and by the timer `App.vue` arms.
+ */
+export function sessionIsLive(state, now) {
+  if (!sessionToken(state)) return false;
+  const expiry = sessionExpiry(state);
+  if (expiry === null) return true;
+  return expiry > (now === undefined ? Date.now() : now);
+}
+
 /** The screens that cannot be rendered — nor even framed — without a session. */
 export function needsSession(path) {
   const target = String(path || '');
