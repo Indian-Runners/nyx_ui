@@ -1,0 +1,373 @@
+// @vitest-environment jsdom
+/**
+ * `CamelRoutes` — the Camel route monitor.
+ *
+ * The screen reads `nyx_route_info-*`, an index a Node-RED flow fills from the broker's
+ * `ROUTE_STATUS` topic. What is asserted here is what the screen decides:
+ *
+ * - the aggregation it sends (one bucket per `RouteId`, newest document first, bounded window);
+ * - the row it derives from a bucket, in particular the age computed from the aggregation's
+ *   `reported` value — the field a stale pipeline moves, and the reason the column exists;
+ * - the signals: a route that left `Started`, an empty table (never green), a failed search;
+ * - the refresh timer, and its removal on unmount.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import axios from 'axios'
+
+import CamelRoutes from '@/components/CamelRoutes.vue'
+import { resetStore, mountView } from '../helpers/mount-view'
+
+vi.mock('axios')
+
+const config = (payload = {}) => ({
+  rec_id: 'rec-camel',
+  type: 'internal',
+  config: { index: 'nyx_route_info-*', ...payload },
+})
+
+/** A `generic_search` answer shaped like the real one (terms + top_hits + max). */
+const searchResponse = (buckets = null) => ({
+  status: 200,
+  data: {
+    took: 3,
+    error: '',
+    aggs: {
+      routes: {
+        buckets:
+          buckets ||
+          [
+            {
+              key: 'PLCLOG1',
+              doc_count: 1,
+              reported: { value: Date.now() - 3000 },
+              latest: {
+                hits: {
+                  hits: [
+                    {
+                      _source: {
+                        RouteId: 'PLCLOG1',
+                        State: 'Started',
+                        EndpointUri: 'jms://queue:PLCLOG1',
+                        Uptime: '5m10s',
+                        workflow: 'CamelWorker1',
+                        ExchangesTotal: 12,
+                        ExchangesCompleted: 12,
+                        ExchangesFailed: 0,
+                        ExchangesInflight: 0,
+                        MeanProcessingTime: 2,
+                        LastExchangeCompletedTimestamp: Date.now() - 5000,
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              key: 'ConvertNyxModuleInfo',
+              doc_count: 1,
+              reported: { value: Date.now() - 90000 },
+              latest: {
+                hits: {
+                  hits: [
+                    {
+                      _source: {
+                        RouteId: 'ConvertNyxModuleInfo',
+                        State: 'Stopped',
+                        EndpointUri: 'jms://topic:RPN_MODULE_INFO',
+                        Uptime: '5m10s',
+                        workflow: 'CamelWorker1',
+                        ExchangesTotal: 3,
+                        ExchangesFailed: 2,
+                        ExchangesInflight: 1,
+                        MeanProcessingTime: -1,
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+      },
+    },
+  },
+})
+
+async function mountRoutes(payload = {}) {
+  const message = { error: vi.fn(), success: vi.fn() }
+  const mounted = await mountView(CamelRoutes, {
+    at: '/main/rec-camel',
+    props: { config: config(payload) },
+    mocks: { $message: message, $notify: vi.fn() },
+  })
+  await flushPromises()
+  return { ...mounted, message }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  resetStore({
+    apiurl: 'api/v1/',
+    creds: { token: 'tok', user: { language: 'en', privileges: ['admin'], id: 'u-1', login: 'alice' } },
+  })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('CamelRoutes — requete envoyee', () => {
+  it('agrege une route par RouteId, avec le document le plus recent', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    const [url, body] = axios.post.mock.calls[0]
+    expect(url).toContain('generic_search/nyx_route_info-*')
+    expect(url).toContain('token=tok')
+
+    const routes = body.aggs.routes
+    expect(routes.terms.field).toBe('RouteId.keyword')
+    expect(routes.aggs.reported.max.field).toBe('@timestamp')
+    const top = routes.aggs.latest.top_hits
+    expect(top.size).toBe(1)
+    expect(top.sort[0]['@timestamp'].order).toBe('desc')
+    expect(top._source).toContain('State')
+    expect(body.size).toBe(0)
+  })
+
+  it('borne la fenetre pour ne pas afficher des routes mortes depuis des mois', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    const range = axios.post.mock.calls[0][1].query.bool.filter[0].range['@timestamp']
+    expect(range.gte).toBe('now-60m')
+    expect(range.lte).toBe('now')
+
+    wrapper.vm.windowMinutes = 15
+    expect(wrapper.vm.buildQuery().query.bool.filter[0].range['@timestamp'].gte).toBe('now-15m')
+  })
+
+  it('accepte l index et la periode de la configuration de l application', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    await mountRoutes({ index: 'nyx_route_info-2026.12', window_minutes: 5, refresh_seconds: 30 })
+
+    const [url, body] = axios.post.mock.calls[0]
+    expect(url).toContain('generic_search/nyx_route_info-2026.12')
+    expect(body.query.bool.filter[0].range['@timestamp'].gte).toBe('now-5m')
+  })
+
+  it('ne tire rien sans jeton', async () => {
+    resetStore({ apiurl: 'api/v1/', creds: {} })
+    await mountRoutes()
+    expect(axios.post).not.toHaveBeenCalled()
+  })
+})
+
+describe('CamelRoutes — lignes', () => {
+  it('mappe chaque bucket en ligne lisible', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.rows.length).toBe(2)
+    const [plc, convert] = wrapper.vm.rows
+    expect(plc).toMatchObject({
+      routeId: 'PLCLOG1',
+      workflow: 'CamelWorker1',
+      state: 'Started',
+      endpoint: 'jms://queue:PLCLOG1',
+      uptime: '5m10s',
+      exchanges: 12,
+      failed: 0,
+      inflight: 0,
+    })
+    expect(plc.ageSeconds).toBeLessThan(10)
+    expect(convert.failed).toBe(2)
+  })
+
+  it('calcule l age depuis la valeur agregee, pas depuis _source', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    // 90 s entre le dernier document et maintenant
+    expect(wrapper.vm.rows[1].ageSeconds).toBeGreaterThanOrEqual(89)
+    expect(wrapper.vm.rows[1].ageSeconds).toBeLessThanOrEqual(91)
+  })
+
+  it('supporte un agregat vide ou un bucket sans hit', async () => {
+    axios.post.mockResolvedValue(searchResponse([{ key: 'Test', reported: { value: null } }]))
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.rows.length).toBe(1)
+    expect(wrapper.vm.rows[0]).toMatchObject({ routeId: 'Test', state: 'Unknown', exchanges: 0 })
+    expect(wrapper.vm.rows[0].ageSeconds).toBeNull()
+  })
+
+  it('filtre sur la route, l endpoint, le worker ou l etat', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    wrapper.vm.filter = 'plclog'
+    expect(wrapper.vm.filteredRows.map(r => r.routeId)).toEqual(['PLCLOG1'])
+
+    wrapper.vm.filter = 'rpn_module'
+    expect(wrapper.vm.filteredRows.map(r => r.routeId)).toEqual(['ConvertNyxModuleInfo'])
+
+    wrapper.vm.filter = 'camelworker'
+    expect(wrapper.vm.filteredRows.length).toBe(2)
+
+    wrapper.vm.filter = 'stopped'
+    expect(wrapper.vm.filteredRows.map(r => r.routeId)).toEqual(['ConvertNyxModuleInfo'])
+
+    wrapper.vm.filter = ''
+    expect(wrapper.vm.filteredRows.length).toBe(2)
+  })
+})
+
+describe('CamelRoutes — signaux', () => {
+  it('compte les routes demarrees, arretees et les echanges', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.rows.length).toBe(2)
+    expect(wrapper.vm.startedCount).toBe(1)
+    expect(wrapper.vm.stoppedRows.map(r => r.routeId)).toEqual(['ConvertNyxModuleInfo'])
+    expect(wrapper.vm.totalExchanges).toBe(15)
+    expect(wrapper.vm.totalFailed).toBe(2)
+    expect(wrapper.vm.workflows).toEqual(['CamelWorker1'])
+  })
+
+  it('peint les compteurs avec les variables de theme et la semantique', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    const byKey = Object.fromEntries(wrapper.vm.kpis.map(k => [k.key, k]))
+    // inline colour: a literal would be unreadable in dark mode
+    expect(byKey.routes.color).toBe('var(--el-text-color-primary, #303133)')
+    expect(byKey.exchanges.color).toBe('#f56c6c') // failures present
+    expect(byKey.stopped.color).toBe('#f56c6c') // one route not started
+    expect(byKey.started.color).toBe('#e6a23c') // 1 of 2
+  })
+
+  it('n affiche pas de vert quand aucune route ne remonte', async () => {
+    axios.post.mockResolvedValue(searchResponse([]))
+    const { wrapper } = await mountRoutes()
+
+    const byKey = Object.fromEntries(wrapper.vm.kpis.map(k => [k.key, k]))
+    expect(byKey.routes.value).toBe(0)
+    expect(byKey.started.color).toBe('var(--el-text-color-primary, #303133)')
+  })
+
+  it('marque la ligne quand une route n est plus demarree ou n est plus remontee', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    const [plc, convert] = wrapper.vm.rows
+    expect(wrapper.vm.rowClass({ row: plc })).toBe('')
+    expect(wrapper.vm.rowClass({ row: convert })).toBe('route-ko')
+
+    wrapper.vm.staleSeconds = 1
+    expect(wrapper.vm.rowClass({ row: plc })).toBe('route-stale')
+  })
+
+  it('traduit l etat en type de tag', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.stateTag('Started')).toBe('success')
+    expect(wrapper.vm.stateTag('Stopped')).toBe('warning')
+    expect(wrapper.vm.stateTag('Suspended')).toBe('warning')
+    expect(wrapper.vm.stateTag('Starting')).toBe('danger')
+  })
+})
+
+describe('CamelRoutes — affichage', () => {
+  it('rend une duree, une date et un age lisibles', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.ageText(null)).toBe('-')
+    expect(wrapper.vm.ageText(4)).toBe('4 s')
+    expect(wrapper.vm.ageText(120)).toBe('2 min')
+    expect(wrapper.vm.ageText(7200)).toBe('2 h')
+    expect(wrapper.vm.ms(-1)).toBe('-')
+    expect(wrapper.vm.ms(undefined)).toBe('-')
+    expect(wrapper.vm.ms(7)).toBe(7)
+    expect(wrapper.vm.formatTs(null)).toBe('-')
+    expect(wrapper.vm.formatTs('not a date')).toBe('-')
+    expect(wrapper.vm.formatTs(Date.now())).toMatch(/^\d{2}:\d{2}:\d{2}$/)
+    // an older exchange carries its date
+    expect(wrapper.vm.formatTs(Date.now() - 40 * 24 * 3600 * 1000)).toMatch(/^\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+  })
+
+  it('affiche les lignes dans le tableau', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+    await wrapper.vm.$nextTick()
+
+    const text = wrapper.text()
+    expect(text).toContain('PLCLOG1')
+    expect(text).toContain('jms://queue:PLCLOG1')
+    expect(text).toContain('jms://topic:RPN_MODULE_INFO')
+  })
+})
+
+describe('CamelRoutes — erreurs', () => {
+  it('explique un index jamais alimente', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: { error: 'index_not_found_exception' } })
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.rows).toEqual([])
+    expect(wrapper.vm.error).toBe('index_not_found_exception')
+    expect(wrapper.vm.errorHint).toContain('Nothing has ever been indexed')
+  })
+
+  it('distingue un refus d acces d une panne', async () => {
+    axios.post.mockRejectedValue({ response: { status: 403 }, message: 'Forbidden' })
+    const { wrapper: forbidden } = await mountRoutes()
+    expect(forbidden.vm.error).toContain('camel privilege')
+
+    axios.post.mockRejectedValue(new Error('Network Error'))
+    const { wrapper: broken } = await mountRoutes()
+    expect(broken.vm.error).toBe('Unable to load the route status')
+    expect(broken.vm.errorHint).toBe('Network Error')
+  })
+
+  it('efface l erreur quand une requete suivante aboutit', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: { error: 'boom' } })
+    const { wrapper } = await mountRoutes()
+    expect(wrapper.vm.error).toBe('boom')
+
+    axios.post.mockResolvedValue(searchResponse())
+    await wrapper.vm.load()
+    await flushPromises()
+    expect(wrapper.vm.error).toBe('')
+    expect(wrapper.vm.rows.length).toBe(2)
+  })
+})
+
+describe('CamelRoutes — rafraichissement', () => {
+  it('rafraichit toutes les 5 s et s arrete au demontage', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountRoutes()
+    expect(axios.post).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(axios.post).toHaveBeenCalledTimes(2)
+
+    wrapper.vm.autoRefresh = false
+    wrapper.vm.applyAutoRefresh()
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(axios.post).toHaveBeenCalledTimes(2)
+
+    wrapper.vm.autoRefresh = true
+    wrapper.vm.applyAutoRefresh()
+    wrapper.unmount()
+    // `beforeUnmount` cleared the interval: 15 s of timers change nothing
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(axios.post).toHaveBeenCalledTimes(2)
+  })
+})
