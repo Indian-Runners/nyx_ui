@@ -86,7 +86,8 @@
             <!-- Only administrators: /sendmessage refuses every destination outside its
                  allowlist for other accounts, and ROUTE_CONTROL is deliberately not in it.
                  A row with no workflow cannot be addressed to a worker. -->
-            <el-tooltip v-if="canControl" :content="$t('camels.control_hint')" placement="top">
+            <span v-if="isControlRoute(scope.row)" class="mono">—</span>
+            <el-tooltip v-else-if="canControl" :content="$t('camels.control_hint')" placement="top">
               <el-button
                 size="small"
                 :type="controlAction(scope.row) === 'stop' ? 'danger' : 'success'"
@@ -160,6 +161,10 @@
  *   `index_not_found_exception` and the alert explains what feeds it.
  */
 import axios from "axios";
+
+// The route the runner adds to read ROUTE_CONTROL; it is published like any other route but
+// must never be ordered to stop itself.
+const CONTROL_ROUTE_ID = "RouteControl";
 
 export default {
   name: "CamelRoutes",
@@ -469,6 +474,12 @@ export default {
      */
     controlAction(row) {
       return row.state === "Started" ? "stop" : "start";
+    },
+    // The runner's own control route is listed with the others but cannot be ordered: stopping
+    // it would remove the only way to start anything again. The loader refuses it too — this
+    // keeps the screen from offering a button that cannot work.
+    isControlRoute(row) {
+      return row.routeId === CONTROL_ROUTE_ID;
     },
     sendControl(row) {
       const workflow = row.workflow;
