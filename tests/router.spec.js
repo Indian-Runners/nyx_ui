@@ -9,6 +9,7 @@
 
 import { describe, it, expect } from 'vitest'
 import router from '@/router/router'
+import store from '@/store/store.js'
 import Login from '@/views/Login.vue'
 import Privacy from '@/views/Privacy.vue'
 import Main from '@/views/Main.vue'
@@ -65,5 +66,78 @@ describe('router', () => {
     // Vue Router 3 used the hash; links already handed out (`/#/main/...`) must work.
     expect(router.options.history.base).toBeDefined()
     expect(router.options.history.createHref('/main/rec-1')).toContain('#/main/rec-1')
+  })
+})
+
+/**
+ * The session guard.
+ *
+ * A screen of the console is not mounted without a token: the frame, the header and the menu used to
+ * be rendered first, and a token the API had dropped produced a console that looked signed in with
+ * one failing table after another. The guard runs before anything is rendered.
+ */
+describe('router — session guard', () => {
+  /** Puts the singleton back in a known state: these tests navigate the real router. */
+  function session(token, redirection = null) {
+    store.state.creds = token ? { token } : {}
+    store.state.redirection = redirection
+  }
+
+  it('sends to the sign-in screen without a token, remembering the target', async () => {
+    session(null)
+
+    await router.push('/main/rec-1')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    // Read by `Login.vue` after a successful sign-in: the user comes back to this page.
+    expect(store.state.redirection).toBe('/main/rec-1')
+  })
+
+  it('opens the application when a token is held', async () => {
+    session('tok-1')
+
+    await router.push('/main/rec-1')
+
+    expect(router.currentRoute.value.path).toBe('/main/rec-1')
+    expect(router.currentRoute.value.params.recid).toBe('rec-1')
+  })
+
+  it('leaves the public pages reachable without a session', async () => {
+    session(null)
+
+    await router.push('/privacy')
+    expect(router.currentRoute.value.path).toBe('/privacy')
+
+    await router.push('/')
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('does not touch the remembered page when the sign-in screen itself is opened', async () => {
+    session(null, '/main/rec-9')
+
+    await router.push('/')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(store.state.redirection).toBe('/main/rec-9')
+  })
+
+  it('refuses an application whose token is past its expiry', async () => {
+    // `nyx_rest` publishes `cred.expires_at`: the moment Redis drops the token. Opening a page with
+    // it would render a frame whose every call is refused.
+    store.state.creds = { token: 'tok-old', expires_at: Math.floor(Date.now() / 1000) - 60 }
+    store.state.redirection = null
+
+    await router.push('/main/rec-1')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(store.state.redirection).toBe('/main/rec-1')
+  })
+
+  it('accepts an application whose token still has time', async () => {
+    store.state.creds = { token: 'tok-new', expires_at: Math.floor(Date.now() / 1000) + 3600 }
+
+    await router.push('/main/rec-1')
+
+    expect(router.currentRoute.value.path).toBe('/main/rec-1')
   })
 })

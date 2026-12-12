@@ -10,6 +10,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import axios from 'axios'
 
 import Main from '@/views/Main.vue'
 import App from '@/App.vue'
@@ -285,5 +286,92 @@ describe('App.vue — coquille', () => {
 
     expect(document.documentElement.lang).toBe('nl')
     expect(localStorage.nyx_language).toBe('nl')
+  })
+
+  it('traite un refus tombe pendant le montage d un ecran, pas seulement apres', async () => {
+    // Vue monte les enfants avant le parent : un appel lance au demarrage d'un ecran partait avant
+    // que l'intercepteur ne soit installe, et son 401 finissait dans le `catch` de l'appelant — un
+    // cadre vide, jamais l'ecran de connexion. L'intercepteur est desormais pose en `created`.
+    const previous = axios.defaults.adapter
+    axios.defaults.adapter = (config) =>
+      Promise.resolve({
+        data: { error: 'UNKNOWN_TOKEN' },
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: {},
+        config,
+      })
+    const notify = vi.fn()
+    const Caller = {
+      name: 'Caller',
+      created() {
+        // exactly what `Main.vue` does on a restored session
+        axios.get('api/v1/status?token=dead').catch(() => {})
+      },
+      template: '<div />',
+    }
+    resetStore({ creds: { token: 'dead' } })
+
+    try {
+      await mountView(App, {
+        mocks: { $notify: notify },
+        at: '/main/rec-1',
+        stubs: { 'router-view': Caller },
+      })
+      await flushPromises()
+      // the sign-out is debounced by 200 ms
+      await vi.advanceTimersByTimeAsync(300)
+
+      expect(store.state.creds.token).toBeUndefined()
+      expect(notify).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'error', title: i18n.global.t('ui.bad_token') })
+      )
+    } finally {
+      axios.defaults.adapter = previous
+    }
+  })
+
+  it('signe la sortie a l echeance que l API annonce', async () => {
+    // `cred.expires_at` (nyx_rest 3.23.1) : la console n'attend plus le premier appel refuse pour
+    // apprendre que la session est finie, elle programme sa deconnexion.
+    const notify = vi.fn()
+    resetStore({
+      creds: { token: 'live', expires_at: Math.floor(Date.now() / 1000) + 60 },
+    })
+
+    const { router } = await mountView(App, {
+      mocks: { $notify: notify },
+      at: '/main/rec-1',
+      stubs: { 'router-view': true },
+    })
+
+    // still signed in a moment before the deadline
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(store.state.creds.token).toBe('live')
+
+    await vi.advanceTimersByTimeAsync(31000)
+    await flushPromises()
+
+    expect(store.state.creds.token).toBeUndefined()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error', title: i18n.global.t('ui.bad_token') })
+    )
+  })
+
+  it('n arme rien quand l API n annonce pas d echeance', async () => {
+    // Une console connectee avant ce champ : le refus du premier appel continue de faire le travail.
+    const notify = vi.fn()
+    resetStore({ creds: { token: 'legacy' } })
+
+    await mountView(App, {
+      mocks: { $notify: notify },
+      at: '/main/rec-1',
+      stubs: { 'router-view': true },
+    })
+    await vi.advanceTimersByTimeAsync(3600 * 1000)
+
+    expect(store.state.creds.token).toBe('legacy')
+    expect(notify).not.toHaveBeenCalled()
   })
 })

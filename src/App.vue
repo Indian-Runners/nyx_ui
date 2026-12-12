@@ -7,11 +7,52 @@
 </template>
 
 <script>
+/* eslint-disable */
 import axios from "axios";
 import _ from "lodash";
 import { elementLocale, getLocale } from "./i18n-setup";
 import { exportNotificationBody } from "./utils/exportNotification";
-/* eslint-disable */
+import {
+  refusalKind,
+  sessionExpiry,
+  sessionToken,
+  SESSION_INACTIVE,
+  SESSION_PASSWORD,
+  SESSION_REFUSED
+} from "./utils/session";
+/* The console answers a refused call in one place, and that registration is kept once for the whole
+ * application. Installed per instance, it answered the same 401 once per mount — a reload in
+ * development, every mounted test — and each copy signed out and showed its own toast. The instance
+ * that reports is the one currently mounted. */
+let apiErrorReporter = null
+let responseInterceptorInstalled = false
+
+function installResponseInterceptor() {
+    if (responseInterceptorInstalled) return
+    responseInterceptorInstalled = true
+    axios.interceptors.response.use((response) => {
+        // console.log('response interceptor success')
+        if (apiErrorReporter) apiErrorReporter.reportApiError(response.data, response.status)
+        return response
+    }, (error) => {
+        /* Since nyx_rest 3.22.23 token refusals no longer answer 200: NO_TOKEN and
+         * UNKNOWN_TOKEN are 401s, NO_PRIVILEGE and MUST_CHANGE_PASSWORD 403s. Without this
+         * branch, `axios` rejects the promise and no `.then()` runs: the screen stayed frozen
+         * instead of logging out. The body keeps its shape, so the handling is the same as
+         * for an error answered with a 200 — and the status is passed on, because the refusal
+         * does not always come from the API: a proxy, or the page served during a redeploy,
+         * answers 401 with no `error` field at all. */
+        const payload = error.response && error.response.data
+        const status = error.response && error.response.status
+        if (apiErrorReporter) apiErrorReporter.reportApiError(payload, status)
+        if (!(payload && payload.error)) {
+          console.warn('response interceptor error')
+          console.log(error)
+        }
+        return Promise.reject(error)
+    })
+}
+
 export default {
   name: "App",
   // Element Plus used to be installed once and for all with the language read at startup
@@ -25,14 +66,29 @@ export default {
     currentLocale() {
       return getLocale();
     },
+    /* The token held by the store. Watched below, it re-arms the announcements of `reportApiError`
+     * and the sign-out scheduled from `cred.expires_at`. */
+    heldToken() {
+      return sessionToken(this.$store.state);
+    },
   },
   watch: {
     currentLocale(locale) {
       this.rememberLanguage(locale);
     },
+    heldToken(token) {
+      if (token) this.sessionEnding = false;
+      // A new session (a sign-in) carries its own expiry: the previous timer is not it.
+      this.scheduleSessionEnd();
+    },
   },
   data: () => ({
     axiosInterceptor: null,
+    // Set while a refused token is being turned into a sign-out: the calls already in flight land
+    // on the sign-in screen and used to add one red toast each.
+    sessionEnding: false,
+    // The timer armed from `cred.expires_at`: see `scheduleSessionEnd`.
+    sessionTimer: null,
     wsInterval:null
   }),
   methods: {
@@ -50,6 +106,10 @@ export default {
       }
     },
     enableInterceptor() {
+        // The instance the shared interceptor reports through: a mount replaces the previous one
+        // without installing a second copy of the handler.
+        apiErrorReporter = this
+        if (this.axiosInterceptor != null) return
         console.log('enable interceptors axios')
 
         this.axiosInterceptor = axios.interceptors.request.use((config) => {
@@ -59,35 +119,17 @@ export default {
             // console.log('request interceptor error')
             return Promise.reject(error)
         })
-        
-        axios.interceptors.response.use((response) => {
-            // console.log('response interceptor success')
-            // console.log(response)
-            this.reportApiError(response.data)
-            return response
-        }, (error) => {
-            /* Since nyx_rest 3.22.23 token refusals no longer answer 200: NO_TOKEN and
-             * UNKNOWN_TOKEN are 401s, NO_PRIVILEGE and MUST_CHANGE_PASSWORD 403s. Without this
-             * branch, `axios` rejects the promise and no `.then()` runs: the screen stayed frozen
-             * instead of logging out. The body keeps its shape, so the handling is the same as
-             * for an error answered with a 200. */
-            const payload = error.response && error.response.data
-            this.reportApiError(payload)
-            if (!(payload && payload.error)) {
-              console.warn('response interceptor error')
-              console.log(error)
-            }
-            return Promise.reject(error)
-        })
+
+        installResponseInterceptor()
     },
 
-    /* An authentication refusal logs out, any other API error is reported. A 401 on the
-     * login screen is not a lost session: it stays silent. */
-    reportApiError(data) {
-        if (data == null || data.error == null || data.error == '') {
-            return
-        }
-        if (data.error == 'ACCOUNT_INACTIVE') {
+    /* An authentication refusal ends the session, any other API error is reported. A 401 on the
+     * sign-in screen is not a lost session: it stays silent (a wrong password is answered on the
+     * form itself, and `Login.vue` reads the code). */
+    reportApiError(data, status) {
+        const kind = refusalKind(data, status)
+
+        if (kind == SESSION_INACTIVE) {
             /* Two moments carry this code. A refused sign-in: the login route already sends the
              * account to /inactive, so this stays silent — the page says what happened and who to
              * ask. A session cut because an administrator disabled the account while it was open:
@@ -99,11 +141,21 @@ export default {
             }
             return
         }
-        if (data.error == 'UNKNOWN_TOKEN' || data.error == 'NO_TOKEN') {
-            console.warn(data.error)
+        if (kind == SESSION_REFUSED) {
+            console.warn('session refused:', (data && data.error) || status)
+            // One sign-out, one message: the other calls refused at the same moment land here after
+            // the route has changed, and each used to add its own toast on the sign-in screen.
+            if (this.sessionEnding) return
             if (this.$route.path != '/') {
                 this.logoutDebounce(true)
             }
+            return
+        }
+        if (kind == SESSION_PASSWORD) {
+            this.endThrottledSession()
+            return
+        }
+        if (data == null || data.error == null || data.error == '') {
             return
         }
         this.$notify({
@@ -112,6 +164,21 @@ export default {
             type: "error",
             position: "bottom-right"
         });
+    },
+
+    /* The password is provisional — an administrator has just reset it, or the account was created
+     * with one. The token is still good: the API only lets it reach the change route and the logout,
+     * so the session is not ended but interrupted, and the console has to open the panel that
+     * completes it. It used to answer nothing but a red toast carrying `MUST_CHANGE_PASSWORD`, on a
+     * screen whose every call was being refused. */
+    endThrottledSession() {
+      if (this.$route.path == '/') return
+      console.warn('MUST_CHANGE_PASSWORD')
+      // Kept for the return trip: `Login.vue` pushes it back once the new password is stored.
+      this.$store.state.redirection = this.$route.fullPath
+      // Read by `Login.vue` on `created`: the token is in the store, the panel posts with it.
+      this.$store.state.forcePasswordChange = true
+      this.$router.push('/')
     },
 
     endInactiveSession() {
@@ -126,12 +193,59 @@ export default {
       }
     },
 
+    /* Arms the sign-out for the moment the API says the session ends (`cred.expires_at`, epoch
+     * seconds, published by `nyx_rest` 3.23.1 with the token).
+     *
+     * Until now the console learned the expiry from the first call that was refused: the user
+     * clicked, the table stayed empty, and the sign-in screen arrived with the session already
+     * lost. A session that is over can be told from a timer, so it is — with the same message and
+     * the same route as a refused token.
+     *
+     * A console signed in before that field existed has no expiry: nothing is armed, and the
+     * refusal path keeps doing the work. `setTimeout` is capped near 24.8 days; a delay is never
+     * that long here, but the cap is honoured rather than left to fire immediately. */
+    scheduleSessionEnd() {
+      if (this.sessionTimer != null) {
+        clearTimeout(this.sessionTimer)
+        this.sessionTimer = null
+      }
+      const expiry = sessionExpiry(this.$store.state)
+      if (expiry == null) return
+      const delay = Math.min(expiry - Date.now(), 2147483647)
+      if (delay <= 0) {
+        // Already over when the console starts (a restored session whose time has run out).
+        this.reportExpiredSession()
+        return
+      }
+      this.sessionTimer = setTimeout(() => {
+        this.sessionTimer = null
+        this.reportExpiredSession()
+      }, delay)
+    },
+
+    /* The session ran out while the console was open: the same ending as a refused token, said
+     * the same way, so the user is not left guessing which of the two happened. */
+    reportExpiredSession() {
+      if (this.$route.path == '/') return
+      this.logoutDebounce(true)
+    },
+
     disableInterceptor() {
         axios.interceptors.request.eject(this.axiosInterceptor)
     },  
 
     logoutDebounce: _.debounce(function(badToken=true)  {
       console.log('LOGOUT')
+      const from = this.$route.fullPath
+      if (this.$route.path != '/') {
+        // Where the user was, for the sign-in that is about to replace this session. `Login.vue`
+        // reads it and clears it, so the navigation comes back here rather than to the first
+        // application of the menu.
+        this.$store.state.redirection = from
+      }
+      // From here on, the calls still in flight are answered by the sign-in screen: their refusal
+      // adds nothing to a session that is already over.
+      this.sessionEnding = true
       this.$store.commit({
         type: "logout",
         data: {}
@@ -177,11 +291,20 @@ export default {
     },
 
   },
+  /* The interceptor is installed here rather than in `mounted`, and it matters: Vue mounts the
+   * children first, so the calls a screen makes on a cold start — `Main.vue`'s `status`, the first
+   * tables — were issued before the interceptor existed. A token the API had already dropped was
+   * answered into the `catch` of each caller, and the console stayed on screen with empty tables
+   * instead of going back to the sign-in form. `created` runs once the methods are set up and before
+   * any child exists. */
+  created: function() {
+    this.enableInterceptor()
+    // A session restored from `localStorage` may already be over, and one that is not already has
+    // an end: armed here, before the first screen asks anything of the API.
+    this.scheduleSessionEnd()
+  },
   mounted: function() {
     console.log('mounted')
-    if(this.axiosInterceptor == null) {
-      this.enableInterceptor()
-    }
     if( this.wsInterval==null)
     {
       this.wsInterval = setInterval(() => {
@@ -222,7 +345,12 @@ export default {
   beforeUnmount () {
     if( this.wsInterval!=null)
       clearInterval(this.wsInterval)
-    
+
+    if (this.sessionTimer != null) {
+      clearTimeout(this.sessionTimer)
+      this.sessionTimer = null
+    }
+
     // Clean up listener
     this.$globalbus.$off("messagereceived");
   }

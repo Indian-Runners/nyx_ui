@@ -2,6 +2,8 @@ import { defineAsyncComponent } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 
 import { flushRegistrations } from '@/utils/vue3shim'
+import { needsSession, sessionIsLive, signInLocation } from '@/utils/session'
+import store from '@/store/store'
 
 /**
  * A route component, with what its module registers.
@@ -52,7 +54,7 @@ export function normalizeOAuthLocation(win) {
 
 normalizeOAuthLocation()
 
-export default createRouter({
+const router = createRouter({
   // Vue Router 3 used hash mode by default; it is kept so that the existing URLs (/  #/main)
   // keep working.
   history: createWebHashHistory(process.env.BASE_URL),
@@ -102,3 +104,27 @@ export default createRouter({
     }
   ]
 })
+
+/**
+ * A screen that needs a session is not mounted without one.
+ *
+ * Until now the only check was the `status` call made by `Main.vue` once it was created: the frame,
+ * the header and the menu had already been rendered, so a token the API had dropped — 24 h in Redis,
+ * or revoked when an administrator cut the session — produced a console that looked signed in and
+ * tables that failed one after the other. A guard runs before anything is rendered, and it is the
+ * answer to the reload: the URL of a screen kept in the browser no longer opens it.
+ *
+ * The target is remembered in `state.redirection`, which `Login.vue` reads and clears after a
+ * successful sign-in: the user comes back to the page they were on instead of the first application
+ * of the menu.
+ *
+ * A token past its `expires_at` — the moment `nyx_rest` drops it in Redis — counts as no session:
+ * the API would refuse every call of the page, so the page is not mounted.
+ */
+router.beforeEach((to) => {
+  if (!needsSession(to.path)) return true;
+  if (sessionIsLive(store.state)) return true;
+  return signInLocation(store.state, to.fullPath);
+});
+
+export default router

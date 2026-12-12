@@ -19,13 +19,14 @@ function reporting(at = '/main/x') {
   const push = vi.fn()
   const self = {
     $notify: notify,
-    $route: { path: at },
-    $store: { commit },
+    $route: { path: at, fullPath: at },
+    $store: { commit, state: {} },
     $router: { push },
     logoutDebounce: vi.fn(),
   }
   // bound after the object exists: `self` inside the literal would be read before its own init
   self.endInactiveSession = App.methods.endInactiveSession.bind(self)
+  self.endThrottledSession = App.methods.endThrottledSession.bind(self)
   const report = App.methods.reportApiError.bind(self)
   return { report, notify, commit, push, self }
 }
@@ -76,6 +77,59 @@ describe('reportApiError', () => {
       expect(notify).not.toHaveBeenCalled()
       expect(self.logoutDebounce).toHaveBeenCalledWith(true)
     }
+  })
+
+  it('logs out on a 401 that carries no readable code', () => {
+    // nginx, a proxy or the page served during a redeploy answer 401 with HTML: the console must
+    // not stay on a screen whose every call is refused just because `error` is missing.
+    for (const payload of [undefined, null, '', '<html>401 Authorization Required</html>']) {
+      const { report, self } = reporting()
+      report(payload, 401)
+      expect(self.logoutDebounce).toHaveBeenCalledWith(true)
+    }
+  })
+
+  it('says nothing when the API is unreachable', () => {
+    // no response at all: a network failure is not a session refusal, and no code is invented
+    const { report, notify, self } = reporting()
+    report(undefined, undefined)
+    expect(self.logoutDebounce).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('stays quiet once the sign-out is under way', () => {
+    // The burst of refusals that follows a lost session lands while the debounced sign-out is still
+    // pending, and then after the route has changed: one sign-out, one message, not one per table.
+    const { report, notify, self } = reporting('/main/x')
+    self.sessionEnding = true
+
+    report({ error: 'UNKNOWN_TOKEN' }, 401)
+
+    expect(self.logoutDebounce).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('opens the change panel on a provisional password instead of a raw code', () => {
+    // The token is still good: the session is interrupted, not ended.
+    const { report, notify, push, commit, self } = reporting('/main/rec-1')
+
+    report({ error: 'MUST_CHANGE_PASSWORD' }, 403)
+
+    expect(notify).not.toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith('/')
+    expect(self.$store.state.forcePasswordChange).toBe(true)
+    // remember where the session was interrupted, for the trip back
+    expect(self.$store.state.redirection).toBe('/main/rec-1')
+    expect(self.logoutDebounce).not.toHaveBeenCalled()
+  })
+
+  it('does not reopen the panel when the console is already on the sign-in screen', () => {
+    const { report, push } = reporting('/')
+
+    report({ error: 'MUST_CHANGE_PASSWORD' }, 403)
+
+    expect(push).not.toHaveBeenCalled()
   })
 
   it('reports any other refusal', () => {

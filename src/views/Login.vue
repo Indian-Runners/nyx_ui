@@ -183,6 +183,14 @@ export default {
   }),
   created: function() {
     setTimeout(this.loadConfig, 1000);
+    /* A session interrupted by `MUST_CHANGE_PASSWORD` arrives here with its token still in the
+     * store, sent by `App.vue`: the API refuses everything but the change route, so the panel opens
+     * directly, and it posts with that token — no second sign-in, and no need to retype the
+     * provisional password the administrator has just handed over. */
+    if (this.$store.state.forcePasswordChange) {
+      this.$store.state.forcePasswordChange = false;
+      this.forceChange = true;
+    }
   },
   methods: {
     async loadConfig() {
@@ -346,12 +354,25 @@ export default {
             type: "success",
             position: "bottom-right"
           });
+          // The session that was interrupted is usable again: back to the page it was cut on,
+          // when one was remembered. An ordinary first sign-in stays on the form, as before.
+          this.leaveForRedirection();
         })
         .catch(error => {
           this.loginunderway = false;
           const details = error && error.response && error.response.data;
           p.error = (details && details.error) || this.$t("firstlogin.failed");
         });
+    },
+    /* Back to the page the session was interrupted on. `App.vue` leaves it in `state.redirection`
+     * before sending the user here, and the value is cleared once used — `Login.vue` reads the same
+     * field after an ordinary sign-in, further down. */
+    leaveForRedirection() {
+      const target = this.$store.state.redirection;
+      if (!target) return false;
+      this.$store.state.redirection = null;
+      this.$router.push(target);
+      return true;
     },
     authenticate(response) {
       
