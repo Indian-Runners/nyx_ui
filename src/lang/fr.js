@@ -442,6 +442,8 @@ export const messages = {
         col_last: "Dernier échange",
         col_reported: "Remontée",
         col_action: "Action",
+        col_kaoto: "Kaoto",
+        kaoto_hint: "Ouvrir le fichier de routes du worker dans Kaoto",
         stop: "Arrêter",
         start: "Démarrer",
         order_sent: "Consigne envoyée",
@@ -472,7 +474,8 @@ export const messages = {
         lifesigns:"Signes de vie",
         messages:"Messages",
         last_lifesign:"Dernier signe",
-        start_time:"Démarrage"
+        start_time: "Démarrage",
+        kaoto: "Ouvrir dans Kaoto"
       },
       barchart:{
         documents:"Documents",

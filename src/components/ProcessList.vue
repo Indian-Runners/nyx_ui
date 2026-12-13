@@ -61,6 +61,10 @@
       </el-tabs>
       
       <template #footer><span class="dialog-footer">
+        <!-- The life-sign of a Camel worker names it `CamelWorker2`; the designer lists the
+             directories of `camels/`, `camelworker2`. The button is the only way from a running
+             process to the file that writes its routes, so it sits in the details dialog. -->
+        <el-button v-if="kaotoWorker && canKaoto" @click="openKaoto">{{ $t('processlist.kaoto') }}</el-button>
         <el-button type="primary" @click="dialogVisible = false">{{ $t('processlist.close') }}</el-button>
       </span></template>
     </el-dialog>
@@ -167,6 +171,18 @@ export default {
     }
   },
   computed: {
+    // A life-sign publishes the module name (`CamelWorker2`); the route directories are lower case
+    // (`camels/camelworker2`). Only a Camel module has a route file to open.
+    kaotoWorker() {
+      const name = (this.detailsName || "").toLowerCase();
+      return name.indexOf("camel") >= 0 ? name : "";
+    },
+    // `/kaoto/` is gated by nginx on this privilege and on the session cookie, so the button
+    // would be a dead end for an account without it.
+    canKaoto() {
+      const creds = this.$store.getters.creds;
+      return !!(creds && creds.hasPrivilege && creds.hasPrivilege("kaoto"));
+    },
     filteredData: function() {
       var vm = this;
       if (vm.filter == "") return this.data;
@@ -176,6 +192,12 @@ export default {
     }
   },
   methods: {
+    openKaoto() {
+      const worker = this.kaotoWorker;
+      if (!worker) return;
+      const file = worker + ".camel.yaml";
+      window.open(`/kaoto/files/?worker=${encodeURIComponent(worker)}&file=${encodeURIComponent(file)}`, "_blank", "noopener");
+    },
     processDetails(proc) {
       var url =
         this.$store.getters.apiurl +

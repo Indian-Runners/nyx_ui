@@ -438,6 +438,8 @@ export const messages = {
         col_last: "Laatste uitwisseling",
         col_reported: "Gemeld",
         col_action: "Actie",
+        col_kaoto: "Kaoto",
+        kaoto_hint: "Open het routebestand van deze worker in Kaoto",
         stop: "Stoppen",
         start: "Starten",
         order_sent: "Opdracht verstuurd",
@@ -468,7 +470,8 @@ export const messages = {
         lifesigns:"Levenssignalen",
         messages:"Berichten",
         last_lifesign:"Levenssignaal",
-        start_time:"Starttijd"
+        start_time: "Starttijd",
+        kaoto: "Openen in Kaoto"
       },
       barchart:{
         documents:"Documenten",
