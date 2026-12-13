@@ -332,6 +332,8 @@ export const messages = {
       col_last: "Τελευταία ανταλλαγή",
       col_reported: "Αναφορά",
       col_action: "Ενέργεια",
+      col_kaoto: "Kaoto",
+      kaoto_hint: "Άνοιγμα του αρχείου διαδρομών αυτού του worker στο Kaoto",
       stop: "Διακοπή",
       start: "Εκκίνηση",
       order_sent: "Η εντολή στάλθηκε",
@@ -362,7 +364,8 @@ export const messages = {
       lifesigns:"Σήματα ζωής",
       messages:"Μηνύματα",
       last_lifesign:"Τελευταίο σήμα ζωής",
-      start_time:"Ώρα έναρξης"
+      start_time: "Ώρα έναρξης",
+      kaoto: "Άνοιγμα στο Kaoto"
     },
     barchart:{
       documents:"Έγγραφα",

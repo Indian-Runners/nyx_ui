@@ -81,6 +81,28 @@
             <el-tag size="small" :type="stateTag(scope.row.state)">{{ scope.row.state }}</el-tag>
           </template>
         </el-table-column>
+        <!-- Kaoto edits the worker's route file, not the running route: the link opens the
+             designer on that worker so a route is read or changed where it is written. Only
+             accounts carrying the `kaoto` privilege get the button — nginx refuses the page
+             itself to the others, so a visible button would be a dead end. -->
+        <el-table-column
+          v-if="canKaoto"
+          :label="$t('camels.col_kaoto')"
+          label-class-name="col-kaoto"
+          width="72"
+          align="center"
+        >
+          <template #default="scope">
+            <el-tooltip :content="$t('camels.kaoto_hint')" placement="top">
+              <el-button
+                size="small"
+                :icon="$icons.EditPen"
+                :disabled="!scope.row.workflow"
+                @click="openKaoto(scope.row)"
+              ></el-button>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column :label="$t('camels.col_action')" width="110" align="center">
           <template #default="scope">
             <!-- Only administrators: /sendmessage refuses every destination outside its
@@ -210,6 +232,12 @@ export default {
     canControl() {
       return !!(this.$store.getters.creds && this.$store.getters.creds.hasPrivilege &&
         this.$store.getters.creds.hasPrivilege("admin"));
+    },
+    // The designer sits behind its own cookie guard: `kaoto` is the privilege nginx checks on
+    // /kaoto/, so it decides both the link and whether the page opens at all.
+    canKaoto() {
+      const creds = this.$store.getters.creds;
+      return !!(creds && creds.hasPrivilege && creds.hasPrivilege("kaoto"));
     },
     filteredRows() {
       const needle = (this.filter || "").toLowerCase();
@@ -518,6 +546,14 @@ export default {
         .finally(() => {
           delete this.pending[row.routeId];
         });
+    },
+    // The page reads the worker and the file from the query string, so the link lands on the
+    // right route file instead of the first one in the list.
+    openKaoto(row) {
+      if (!row || !row.workflow) return;
+      const worker = row.workflow;
+      const file = `${worker}.camel.yaml`;
+      window.open(`/kaoto/files/?worker=${encodeURIComponent(worker)}&file=${encodeURIComponent(file)}`, "_blank", "noopener");
     },
     number(value) {
       const parsed = Number(value);

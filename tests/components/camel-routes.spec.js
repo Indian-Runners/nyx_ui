@@ -567,3 +567,54 @@ describe('CamelRoutes — controle des routes', () => {
     expect(axios.post.mock.calls.filter(c => String(c[0]).indexOf('sendmessage') >= 0)).toHaveLength(0)
   })
 })
+
+describe('CamelRoutes — lien Kaoto', () => {
+  /** Le designer ouvre desormais le worker et le fichier par la query string. */
+  it('ouvre le fichier de routes du worker dans Kaoto', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: searchResponse() })
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const { wrapper } = await mountRoutes()
+
+    wrapper.vm.openKaoto({ routeId: 'PLCLOG1', workflow: 'CamelWorker1' })
+
+    expect(opened).toHaveBeenCalledTimes(1)
+    expect(opened.mock.calls[0][0]).toBe('/kaoto/files/?worker=CamelWorker1&file=CamelWorker1.camel.yaml')
+    opened.mockRestore()
+  })
+
+  it('n ouvre rien pour une ligne sans workflow', async () => {
+    axios.post.mockResolvedValue({ status: 200, data: searchResponse() })
+    const opened = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const { wrapper } = await mountRoutes()
+
+    wrapper.vm.openKaoto({ routeId: 'Orpheline', workflow: '' })
+    wrapper.vm.openKaoto(null)
+
+    expect(opened).not.toHaveBeenCalled()
+    opened.mockRestore()
+  })
+
+  it('cache le lien aux comptes sans le privilege kaoto', async () => {
+    resetStore({
+      apiurl: 'api/v1/',
+      creds: { token: 'tok', hasPrivilege: () => false, user: { language: 'en', id: 'u-3', login: 'carol' } },
+    })
+    axios.post.mockResolvedValue({ status: 200, data: searchResponse() })
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.canKaoto).toBe(false)
+    expect(wrapper.find('.col-kaoto').exists()).toBe(false)
+  })
+
+  it('montre le lien a un compte qui porte le privilege kaoto', async () => {
+    resetStore({
+      apiurl: 'api/v1/',
+      creds: { token: 'tok', hasPrivilege: (p) => p === 'kaoto', user: { language: 'en', id: 'u-4', login: 'dave' } },
+    })
+    axios.post.mockResolvedValue({ status: 200, data: searchResponse() })
+    const { wrapper } = await mountRoutes()
+
+    expect(wrapper.vm.canKaoto).toBe(true)
+    expect(wrapper.find('.col-kaoto').exists()).toBe(true)
+  })
+})
