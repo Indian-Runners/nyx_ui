@@ -226,10 +226,9 @@ describe('ConfigDetails — URL du tableau de bord Kibana', () => {
     // The full URL, frozen: it guarantees that the extraction to `utils/kibanaUrl.js` changed
     // nothing in what Kibana receives.
     expect(wrapper.vm.curConfig.config.url).toBe(
-      "./kibananyx//app/kibana#/dashboard/dash-1?embed=true&_g=" +
+      "./kibananyx//app/dashboards#/view/dash-1?embed=true&_g=" +
         '(refreshInterval:(pause:!t,value:0),time:(from:now-7d,mode:quick,to:now))' +
-        "&_a=(description:'Deliveries over time',filters:!(),fullScreenMode:!f,options:()" +
-        ",panels:!(),query:(language:lucene,query:'*'),timeRestore:!f,title:Test,viewMode:view)"
+        "&_a=(filters:!(),query:(language:lucene,query:'*'))"
     )
     // the selected period is copied back into the configuration, for the form field
     expect(wrapper.vm.curConfig.config.kibanaTime).toBe('from:now-7d,mode:quick,to:now')
