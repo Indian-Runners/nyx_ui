@@ -659,6 +659,7 @@ export const messages = {
         component_url:"your specific component url. Eg. specificComponent",
         write_privileges_hint:"write privileges",
         format:"Format",
+        unit:"Unit",
         name:"Name",
         icon:"Icon",
         link:"Link",

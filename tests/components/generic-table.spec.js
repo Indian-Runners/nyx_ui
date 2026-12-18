@@ -250,6 +250,55 @@ describe('GenericTable — reponse', () => {
   })
 })
 
+describe('GenericTable — unites de colonne', () => {
+  const numericConfig = (columns) => config({}, { headercolumns: columns })
+
+  it('affiche l\'unite apres une valeur numerique formatee', async () => {
+    axios.post.mockResolvedValue({
+      status: 200,
+      data: { records: [record({ price: 1234.5 })], total: 1, took: 2 },
+    })
+
+    const { wrapper } = await mountTable(
+      numericConfig([{ title: 'Price', field: 'price', type: 'double', format: '0,0.00', unit: '€' }])
+    )
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('1,234.50 €')
+  })
+
+  it('affiche l\'unite apres une valeur numerique sans format', async () => {
+    axios.post.mockResolvedValue({
+      status: 200,
+      data: { records: [record({ load: 7 })], total: 1, took: 2 },
+    })
+
+    const { wrapper } = await mountTable(
+      numericConfig([{ title: 'Load', field: 'load', type: 'long', unit: 'kW' }])
+    )
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('7 kW')
+  })
+
+  it('n\'ajoute rien quand la colonne ne declare pas d\'unite', async () => {
+    axios.post.mockResolvedValue({
+      status: 200,
+      data: { records: [record({ price: 12.5 })], total: 1, took: 2 },
+    })
+
+    const { wrapper } = await mountTable(
+      numericConfig([{ title: 'Price', field: 'price', type: 'double', format: '0.00' }])
+    )
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('12.50')
+    expect(wrapper.text()).not.toContain('12.50 ')
+    expect(wrapper.vm.unitSuffix({})).toBe('')
+    expect(wrapper.vm.unitSuffix({ unit: 'ms' })).toBe(' ms')
+  })
+})
+
 describe('GenericTable — export et carte', () => {
   it('demande l\'export et ouvre le fichier prepare par l\'API', async () => {
     axios.post.mockResolvedValue({

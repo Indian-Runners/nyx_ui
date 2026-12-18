@@ -659,6 +659,7 @@ export const messages = {
         component_url:"de URL van uw specifieke component, bv. specificComponent",
         write_privileges_hint:"schrijfrechten",
         format:"Formaat",
+        unit:"Eenheid",
         name:"Naam",
         icon:"Pictogram",
         link:"Link",

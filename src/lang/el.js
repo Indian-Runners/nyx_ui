@@ -650,6 +650,7 @@ export const messages = {
       component_url:"το url του συγκεκριμένου στοιχείου σας. Π.χ. specificComponent",
       write_privileges_hint:"δικαιώματα εγγραφής",
       format:"Μορφή",
+      unit:"Μονάδα",
       name:"Όνομα",
       icon:"Εικονίδιο",
       link:"Σύνδεσμος",
