@@ -128,7 +128,7 @@
                 :label="$t('rep.password')"
                 :label-width="formLabelWidth"                
               >
-                <el-input type="password" size="small" v-model="newRec.jdbc_password" autocomplete="off"></el-input>
+                <el-input type="password" size="small" v-model="newRec.jdbc_password" autocomplete="off" show-password></el-input>
               </el-form-item>
             </el-col>
           </el-row>
