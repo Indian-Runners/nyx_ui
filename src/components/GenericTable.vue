@@ -107,7 +107,10 @@
               </span>
               <span
                 v-else-if="(header.type=='long' || header.type=='double') && header.format != null && header.format.length > 0"
-              >{{ $numeral(computeRec(scope.row,header.field), header.format) }}</span>
+              >{{ $numeral(computeRec(scope.row,header.field), header.format) }}{{ unitSuffix(header) }}</span>
+              <span v-else-if="(header.type=='long' || header.type=='double') && header.unit">
+                {{ computeRec(scope.row,header.field) }}{{ unitSuffix(header) }}
+              </span>
               <span v-else-if="header.type=='boolean'">
                 <el-switch
                   v-model="scope.row._source[header.field.replace('_source.', '')]"
@@ -518,6 +521,10 @@ export default {
       if (field.indexOf("@") == -1) return this.cutRec(_.get(rec, field));
       else res = rec[field];
       //return field;
+    },
+    /** Optional unit appended after a numeric cell ("225 €"); empty when the column declares none. */
+    unitSuffix: function(header) {
+      return header && header.unit ? " " + header.unit : "";
     },
     computeIcon: function(row, field) {
       var rec = row;

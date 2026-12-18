@@ -1,3 +1,8 @@
+## V3.6.62 18/Dec/2026
+* **A numeric column can carry an optional unit.** A `generic-table` column of type `long` or `double` accepts an optional `unit` string in its configuration (`headercolumns[].unit`) and the cell renders it after the value — after the `format` output when a numeral format is set (`1,234.50 €`), after the raw value otherwise (`7 kW`). A column without it renders exactly as before.
+* The column editor (`ESTableEditor`) gains a `Unit` input on the numeric rows, next to the format; the key `cfg.unit` is translated in the four language files (728 keys each).
+* Tests: 3 cases added to `tests/components/generic-table.spec.js` (formatted value with unit, raw value with unit, column without a unit). **928 tests**.
+
 ## V3.6.61 13/Dec/2026
 * **A route and a running worker both link to the designer that writes them.** The Camel monitor gains a `Kaoto` column (one button per row) and the details dialog of a process card gains an *Open in Kaoto* button: both open `/kaoto/files/?worker=<worker>&file=<worker>.camel.yaml` in a new tab, so the designer lands on that worker's route file instead of the first one in its list — the page now reads the worker and the file from the query string. The process list translates the life-sign's `CamelWorker2` into the route directory's `camelworker2`, and offers nothing for a module that is not Camel.
 * Both entries only appear for accounts carrying the `kaoto` privilege, because `/kaoto/` sits behind its own cookie guard and a button for anyone else would be a dead end; a route row with no `workflow` has no file to open and stays disabled.

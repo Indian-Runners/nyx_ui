@@ -663,6 +663,7 @@ export const messages = {
         component_url:"l'url de votre composant spécifique. Ex. specificComponent",
         write_privileges_hint:"droits d'écriture",
         format:"Format",
+        unit:"Unité",
         name:"Nom",
         icon:"Icône",
         link:"Lien",

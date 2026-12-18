@@ -203,6 +203,7 @@
 
                   <th>{{ $t('cfg.type') }}</th>
                   <th>{{ $t('cfg.format') }}</th>
+                  <th>{{ $t('cfg.unit') }}</th>
                   <th></th>
                   <th></th>
                 </tr>
@@ -257,6 +258,15 @@
                         <el-option :label="$t('cfg.icon')" value="icon"></el-option>
                         <el-option :label="$t('cfg.link')" value="link"></el-option>
                       </el-select>
+                    </td>
+                    <td style="width:110px;">
+                      <el-input
+                        v-if="item.type=='long' || item.type=='double'"
+                        class="display-name-input"
+                        :placeholder="$t('cfg.unit')"
+                        v-model="item.unit"
+                        size="small"
+                      ></el-input>
                     </td>
                     <td>
                       <el-button @click="linkEditorVisible=true; selectedItem=item" v-if="item.format=='link'" size="small">{{ $t('cfg.configure') }}</el-button>
