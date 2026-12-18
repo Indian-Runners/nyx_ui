@@ -1,3 +1,8 @@
+## V3.6.63 18/Dec/2026
+* **"Ouvrir dans Kibana" opens a dashboard that loads.** The URL written into a Kibana application's `config.url` kept the Kibana 6/7 form (`/app/kibana#/dashboard/<id>?_a=(...,panels:!(...))`). Kibana 9 reads a dashboard's panels from its saved object, but the stale `panels` entry still wins: every panel answered `missing argument: [esaggs] > [indexPatternLoad] > indexPatternLoad requires the "id" argument`, and the configuration panel's *Ouvrir dans Kibana* button opened a grid of red panels. `utils/kibanaUrl.js` now builds the modern `/app/dashboards#/view/<id>?embed=true&_g=(...)` (period and refresh) plus `&_a=(filters:!(),query:...)` for the saved search; the short URL is unchanged.
+* `KibanaEditor` had lost `computeKibanaUrlFromSelectedDash` (it still called it when a dashboard or the period was picked) — restored, and it now builds the URL through `kibanaAppUrl` like `ConfigDetails`.
+* Tests: `tests/kibanaUrl.spec.js` rewritten for the new path (no panel list, query kept in `_a`), `tests/components/config-details.spec.js` URL frozen again. **924 tests** (4 cases about the removed panel list dropped).
+
 ## V3.6.62 18/Dec/2026
 * **A numeric column can carry an optional unit.** A `generic-table` column of type `long` or `double` accepts an optional `unit` string in its configuration (`headercolumns[].unit`) and the cell renders it after the value — after the `format` output when a numeral format is set (`1,234.50 €`), after the raw value otherwise (`7 kW`). A column without it renders exactly as before.
 * The column editor (`ESTableEditor`) gains a `Unit` input on the numeric rows, next to the format; the key `cfg.unit` is translated in the four language files (728 keys each).
@@ -27,7 +32,7 @@
 
 # Version History
 
-## V3.6.57 12/Dec/2026
+## V3.6.62 18/Dec/2026
 * **The route monitor breathes.** The "updated HH:MM:SS" label touched the Refresh button: `.panel-meta` carries a left margin only, so the label ended on the button's own padding and the pair read as one string. 14 px between them, and the label is vertically centred on the button.
 * **The consumer kind is colour-coded.** A badge in front of the `from` URI names the scheme (`jms`, `timer`, `file`, `https`, `direct`, …) and paints it by family — broker, clock, file system, HTTP, in-JVM hop, SQL — so a green timer next to a blue queue is read without parsing the URI. The colours are literals on purpose: they are category swatches with white text and must mean the same thing in light and dark mode, which a theme variable would break. An unknown scheme gets one neutral grey rather than a colour that implies a family, and a URI with no scheme gets no badge.
 * Presentation only: no query, no column and no counter changed. The filter also matches the scheme. Tests: 4 cases added to `tests/components/camel-routes.spec.js` (scheme extraction, family colours, badge rendering, filtering). **896 tests**.

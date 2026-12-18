@@ -177,6 +177,7 @@
 </template>
 <script>
 import axios from "axios";
+import { kibanaAppUrl, kibanaDashboardPath } from "@/utils/kibanaUrl";
 // import _ from "lodash";
 
 export default {
@@ -257,25 +258,31 @@ export default {
         this.currentConfig.config.url
           .replace("kibananyx", "kibana")
           .replace("embed=true", "")
-          .replace(",title:Test", "")
-          .replace("title:Test,", "")
       );
     },
     kibanaTimeChange() {
       this.computeUrlFromKibana();
     },
+    computeKibanaUrlFromSelectedDash() {
+      const built = kibanaDashboardPath({
+        dash: this.selectedDash,
+        kibanaTime: this.currentConfig.config && this.currentConfig.config.kibanaTime,
+        timeRefresh: this.currentConfig.timeRefresh,
+        timeRefreshValue: this.currentConfig.timeRefreshValue,
+      });
+
+      if (this.currentConfig.config == undefined) this.currentConfig.config = {};
+      this.currentConfig.config.kibanaTime = built.kibanaTime;
+
+      return built.path;
+    },
     computeUrlFromKibana() {
       if (this.selectedDash != null) {
-        var space = "";
-        if (this.selectedDash.space != "default") {
-          space = "s/" + this.selectedDash.space; //.toLowerCase();
-        }
-        this.currentConfig.config.url =
-          "." +
-          this.$store.getters.kibanaurl.replace("kibana", "kibananyx") +
-          space +
-          "/app/kibana#" +
-          this.computeKibanaUrlFromSelectedDash();
+        this.currentConfig.config.url = kibanaAppUrl({
+          dash: this.selectedDash,
+          baseUrl: this.$store.getters.kibanaurl,
+          dashboardPath: this.computeKibanaUrlFromSelectedDash(),
+        });
       }
     },
     kibanaDashboardSelected() {
@@ -284,18 +291,13 @@ export default {
           this.selectedDash = this.dashboards[i];
         }
       }
+      if (this.selectedDash == null) return;
 
-      var space = "";
-      if (this.selectedDash.space != "default") {
-        space = "s/" + this.selectedDash.space; //.toLowerCase();
-      }
-
-      this.currentConfig.config.url =
-        "." +
-        this.$store.getters.kibanaurl.replace("kibana", "kibananyx") +
-        space +
-        "/app/kibana#" +
-        this.computeKibanaUrlFromSelectedDash();
+      this.currentConfig.config.url = kibanaAppUrl({
+        dash: this.selectedDash,
+        baseUrl: this.$store.getters.kibanaurl,
+        dashboardPath: this.computeKibanaUrlFromSelectedDash(),
+      });
 
       var tmp = JSON.parse(JSON.stringify(this.currentConfig));
       this.currentConfig = null;

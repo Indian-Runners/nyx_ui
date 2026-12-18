@@ -1204,7 +1204,7 @@ export default {
         "." +
         this.$store.getters.kibanaurl.replace("kibana", "kibananyx") +
         space +
-        "/app/kibana#" +
+        "/app/dashboards#" +
         this.computeKibanaUrlFromSelectedDash();
 
       // Going through `null` dated from Vue 2, where it forced the reactivity of nested fields.
@@ -1363,7 +1363,7 @@ export default {
           "." +
           this.$store.getters.kibanaurl.replace("kibana", "kibananyx") +
           space +
-          "/app/kibana#" +
+          "/app/dashboards#" +
           this.computeKibanaUrlFromSelectedDash();
       }
     },

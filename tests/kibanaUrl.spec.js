@@ -1,10 +1,10 @@
 /**
  * The URL of a Kibana dashboard (`utils/kibanaUrl.js`).
  *
- * Two methods of `ConfigDetails` built this string, branch by branch, at 0 % coverage: reaching a
- * single one required mounting the screen and building a Kibana dashboard. Here, a `node`
- * environment, each case has its assertion — and the mounted-screen test checks that the component
- * produces exactly the same URL as before the extraction.
+ * Kibana 9 loads the dashboard from its saved object: the URL must not carry the panel list
+ * (`_a=(...,panels:!(...))`, the Kibana 6/7 format, made every panel fail with "missing
+ * argument: [esaggs] > [indexPatternLoad]"). Only the period (`_g`) and the query/filters
+ * (`_a`) are written.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -56,57 +56,23 @@ describe('kibanaDashboardPath — periode et rafraichissement', () => {
   })
 })
 
-describe('kibanaDashboardPath — options et panneaux', () => {
-  it('laisse les options vides quand le tableau de bord n\'en a pas', () => {
-    expect(kibanaDashboardPath({ dash: dash() }).path).toContain(',options:()')
-  })
-
-  it('transcrit les options JSON au format de Kibana', () => {
-    const { path } = kibanaDashboardPath({
-      dash: dash({ optionsJSON: '{"hidePanelTitles":true,"useMargins":false}' }),
-    })
-
-    expect(path).toContain(',options:(hidePanelTitles:!t,useMargins:!f)')
-  })
-
-  it('encode les panneaux en rison et protege les separateurs d\'URL', () => {
+describe('kibanaDashboardPath — chemin et etat', () => {
+  it('pointe sur /view/<id> et ne porte plus les panneaux', () => {
     const { path } = kibanaDashboardPath({
       dash: dash({
         panelsJSON: JSON.stringify([
           { panelIndex: '1', id: 'p1', type: 'visualization' },
           { panelIndex: '2', id: 'p&2', type: 'search' },
         ]),
+        optionsJSON: '{"hidePanelTitles":true,"useMargins":false}',
       }),
     })
 
-    expect(path).toContain(",panels:!((id:p1,panelIndex:'1',type:visualization),(id:p%262,panelIndex:'2',type:search))")
-  })
-
-  it('resout les references des panneaux en 7.0.0', () => {
-    const { path } = kibanaDashboardPath({
-      dash: dash(
-        { panelsJSON: JSON.stringify([{ panelIndex: '1', panelRefName: 'panel_0' }]) },
-        {
-          migrationVersion: { dashboard: '7.0.0' },
-          references: [{ name: 'panel_0', id: 'resolved-1', type: 'visualization' }],
-        }
-      ),
-    })
-
-    expect(path).toContain("panelRefName:panel_0")
-    expect(path).toContain('id:resolved-1')
-    expect(path).toContain('type:visualization')
-  })
-
-  it('ne resout rien hors 7.0.0', () => {
-    const { path } = kibanaDashboardPath({
-      dash: dash(
-        { panelsJSON: JSON.stringify([{ panelIndex: '1', panelRefName: 'panel_0' }]) },
-        { references: [{ name: 'panel_0', id: 'resolved-1', type: 'visualization' }] }
-      ),
-    })
-
-    expect(path).not.toContain('resolved-1')
+    expect(path.startsWith('/view/dash-1?embed=true&_g=')).toBe(true)
+    expect(path).not.toContain('panels')
+    expect(path).not.toContain('options')
+    expect(path).not.toContain('description')
+    expect(path).not.toContain('title:Test')
   })
 })
 
@@ -129,18 +95,17 @@ describe('kibanaDashboardPath — recherche', () => {
     expect(path).toContain("query:(language:lucene,query:'status:open')")
   })
 
-  it('ferme la description `_a` et fixe le mode d\'affichage', () => {
+  it('garde les filtres vides dans `_a`', () => {
     const { path } = kibanaDashboardPath({ dash: dash() })
 
-    expect(path.endsWith(',timeRestore:!f,title:Test,viewMode:view)')).toBe(true)
-    expect(path).toContain("_a=(description:'Deliveries over time',filters:!(),fullScreenMode:!f")
+    expect(path.endsWith("&_a=(filters:!(),query:(language:lucene,query:'*'))")).toBe(true)
   })
 })
 
 describe('kibanaAppUrl', () => {
   it('remplace kibana par kibananyx dans l\'URL de base', () => {
-    expect(kibanaAppUrl({ dash: dash(), baseUrl: '/kibana/', dashboardPath: '/dashboard/x' })).toBe(
-      './kibananyx//app/kibana#/dashboard/x'
+    expect(kibanaAppUrl({ dash: dash(), baseUrl: '/kibana/', dashboardPath: '/view/x' })).toBe(
+      './kibananyx//app/dashboards#/view/x'
     )
   })
 
@@ -149,14 +114,14 @@ describe('kibanaAppUrl', () => {
       kibanaAppUrl({
         dash: dash({}, { space: 'ops' }),
         baseUrl: '/kibana/',
-        dashboardPath: '/dashboard/x',
+        dashboardPath: '/view/x',
       })
-    ).toBe('./kibananyx/s/ops/app/kibana#/dashboard/x')
+    ).toBe('./kibananyx/s/ops/app/dashboards#/view/x')
   })
 
   it('n\'ajoute rien pour l\'espace par defaut', () => {
     expect(
       kibanaAppUrl({ dash: dash({}, { space: 'default' }), baseUrl: '/kibana/', dashboardPath: 'x' })
-    ).toBe('./kibananyx//app/kibana#x')
+    ).toBe('./kibananyx//app/dashboards#x')
   })
 })
