@@ -99,6 +99,7 @@
                 name="password"
                 autocomplete="none"
                 v-model="form.password"
+                show-password
               />
             </el-form-item>
             <el-button

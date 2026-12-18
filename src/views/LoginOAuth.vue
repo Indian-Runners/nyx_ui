@@ -46,6 +46,7 @@
               name="password"
               autocomplete="none"
               v-model="form.password"
+              show-password
               size="medium"
             />
           </el-form-item>
