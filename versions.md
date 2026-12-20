@@ -1,3 +1,7 @@
+## V3.6.65 20/Dec/2026
+* **The image ships the console, not a C toolchain.** The runtime stage was `FROM base` — the full `node:22-bullseye` buildpack-deps image (debian + apt toolchain + node + yarn, ~1.5 GB) — while the console itself is 28 MB (`dist` 11.7 MB + express 16.4 MB) and `app.js` only runs `express.static`. That base cost 1.54 GB on the instance (1.50 GB shared between tags, 35 MB unique per version) and a 380 MB compressed pull per architecture. The final stage now starts from `node:22-slim` (glibc, ~80 MB compressed); the builder keeps bullseye for `npm ci` and the Vue build, where the native build deps are actually needed. Expected image ≈ 250 MB instead of 1.54 GB; same command, same port, same `BASE_PATH`.
+* Tests: unchanged suite, **926 tests** (88 files).
+
 ## V3.6.64 18/Dec/2026
 * **Every masked password field gets the eye toggle.** `show-password` was on the login card's sign-in fields, the forced password change, `ChangePassword` and `UserResetPassword` — but not on the main sign-in password field (`Login.vue`), the federated return page (`LoginOAuth.vue`) nor the Jasper `jdbc_password` of `ReportEditor.vue`. All eight masked inputs now offer the button that switches between `password` and `text`.
 * Tests: `tests/password-visibility.spec.js` scans every `.vue` for an `el-input` of type password without `show-password`, and asserts the scan sees the fields (so a matcher that stops matching fails). **926 tests**.
