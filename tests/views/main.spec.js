@@ -12,6 +12,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import axios from 'axios'
 
+// The shell mounts `App.vue`, whose connection supervision probes `/config` on a heartbeat: a
+// resolving probe keeps these timer-driven tests off the network (and instant under fake timers).
+vi.mock('@/utils/connection', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, probeServer: vi.fn().mockResolvedValue(true) }
+})
+
 import Main from '@/views/Main.vue'
 import App from '@/App.vue'
 import { globalBus } from '@/utils/bus'

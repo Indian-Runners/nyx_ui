@@ -12,6 +12,9 @@
 /** Delay between two probes once the connection is considered lost. */
 export const CONNECTION_RETRY_INTERVAL = 5000
 
+/** Delay between two idle probes while the connection is fine (no API call in flight). */
+export const CONNECTION_HEARTBEAT_INTERVAL = 30000
+
 /** The gateway statuses: the proxy is up, the API container behind it is not. */
 export const LOST_STATUSES = [502, 503, 504]
 
@@ -129,6 +132,58 @@ export function createConnectionWatcher({
     /** Clears the pending timer (unmount). */
     stop() {
       disarm()
+    },
+  }
+}
+
+/**
+ * The idle heartbeat: a probe every `interval` ms even when the user makes no API call.
+ *
+ * A dropped Wi-Fi is caught at once by the browser's `offline` event (wired in `App.vue`),
+ * but a network that goes away without the browser noticing — a dead router uplink, a server
+ * that stopped — produces no event and no failed call when nobody is clicking. The heartbeat
+ * answers that: `onUnreachable()` is called when a probe fails, and `App.vue` reports the loss
+ * to `createConnectionWatcher`, whose 5-second retry loop then owns the probes.
+ */
+export function startHeartbeat({
+  probe,
+  onUnreachable,
+  interval = CONNECTION_HEARTBEAT_INTERVAL,
+  setTimer = setTimeout,
+  clearTimer = clearTimeout,
+}) {
+  let timer = null
+  let stopped = false
+
+  const schedule = () => {
+    if (stopped) return
+    timer = setTimer(tick, interval)
+  }
+
+  const tick = () => {
+    timer = null
+    Promise.resolve()
+      .then(() => probe())
+      .then((reachable) => {
+        if (!reachable) onUnreachable()
+        schedule()
+      })
+      .catch(() => {
+        onUnreachable()
+        schedule()
+      })
+  }
+
+  schedule()
+
+  return {
+    /** Clears the pending probe; a probe in flight does not rearm after it. */
+    stop() {
+      stopped = true
+      if (timer != null) {
+        clearTimer(timer)
+        timer = null
+      }
     },
   }
 }
