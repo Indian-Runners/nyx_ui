@@ -22,6 +22,12 @@ export const messages = {
         back: "Terug naar inloggen",
         change_password: "Dit account moet eerst zijn wachtwoord wijzigen via het inloggen met wachtwoord."
       },
+      connection: {
+        title: "Verbinding verbroken",
+        message: "De NYX-server is niet bereikbaar. De console probeert het elke 5 seconden opnieuw en gaat vanzelf verder zodra de verbinding terug is.",
+        retrying: "Opnieuw verbinden…",
+        attempts: "Poging {n}"
+      },
       firstlogin: {
         locked: "Te veel pogingen. Probeer het over {seconds} seconden opnieuw.",
         unreachable: "De server is onbereikbaar. Probeer het zo dadelijk opnieuw.",
