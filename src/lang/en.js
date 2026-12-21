@@ -22,6 +22,12 @@ export const messages = {
         back: "Back to sign-in",
         change_password: "This account must first change its password through the password sign-in."
       },
+      connection: {
+        title: "Connection lost",
+        message: "The NYX server cannot be reached. The console retries every 5 seconds and resumes by itself as soon as the connection is back.",
+        retrying: "Reconnecting…",
+        attempts: "Attempt {n}"
+      },
       firstlogin: {
         locked: "Too many attempts. Try again in {seconds} seconds.",
         unreachable: "The server is unreachable. Try again in a moment.",

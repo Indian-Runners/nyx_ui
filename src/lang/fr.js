@@ -55,6 +55,12 @@ export const messages = {
         back: "Retour à la connexion",
         change_password: "Ce compte doit d'abord changer son mot de passe via la connexion par mot de passe."
       },
+      connection: {
+        title: "Connexion perdue",
+        message: "Le serveur NYX est injoignable. La console réessaie toutes les 5 secondes et reprend d'elle-même dès que la connexion revient.",
+        retrying: "Reconnexion…",
+        attempts: "Tentative {n}"
+      },
       firstlogin: {
         locked: "Trop de tentatives. Réessayez dans {seconds} secondes.",
         unreachable: "Le serveur est injoignable. Réessayez dans un instant.",

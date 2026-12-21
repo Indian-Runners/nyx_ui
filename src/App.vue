@@ -2,6 +2,7 @@
   <el-config-provider :locale="elementLocale(currentLocale)">
     <div id="app" class="nyxapp">    
       <router-view/>
+      <connection-lost :visible="connectionLost" :attempts="connectionAttempts" />
     </div>
   </el-config-provider>
 </template>
@@ -12,6 +13,8 @@ import axios from "axios";
 import _ from "lodash";
 import { elementLocale, getLocale } from "./i18n-setup";
 import { exportNotificationBody } from "./utils/exportNotification";
+import ConnectionLost from "./components/ConnectionLost.vue";
+import { createConnectionWatcher, probeServer } from "./utils/connection";
 import {
   refusalKind,
   sessionExpiry,
@@ -32,6 +35,9 @@ function installResponseInterceptor() {
     responseInterceptorInstalled = true
     axios.interceptors.response.use((response) => {
         // console.log('response interceptor success')
+        // An answered call also proves the server is back: the connection modal closes on
+        // the next tick instead of waiting for the 5-second probe.
+        if (apiErrorReporter) apiErrorReporter.reportApiSuccess()
         if (apiErrorReporter) apiErrorReporter.reportApiError(response.data, response.status)
         return response
     }, (error) => {
@@ -44,6 +50,9 @@ function installResponseInterceptor() {
          * answers 401 with no `error` field at all. */
         const payload = error.response && error.response.data
         const status = error.response && error.response.status
+        // No response, or a 502/503/504 from the proxy: the server is unreachable, whatever the
+        // call was trying to do. The modal explains it and retries every 5 seconds.
+        if (apiErrorReporter) apiErrorReporter.reportConnectionError(error)
         if (apiErrorReporter) apiErrorReporter.reportApiError(payload, status)
         if (!(payload && payload.error)) {
           console.warn('response interceptor error')
@@ -55,6 +64,7 @@ function installResponseInterceptor() {
 
 export default {
   name: "App",
+  components: { ConnectionLost },
   // Element Plus used to be installed once and for all with the language read at startup
   // (`app.use(ElementPlus, { locale })`): the date picker therefore kept the boot language,
   // while the console labels followed the account from login on. A user whose browser
@@ -89,6 +99,11 @@ export default {
     sessionEnding: false,
     // The timer armed from `cred.expires_at`: see `scheduleSessionEnd`.
     sessionTimer: null,
+    // The connection modal: `connectionLost` drives its visibility, `connectionAttempts` the
+    // retry counter; `connectionWatcher` is created on the first loss only.
+    connectionLost: false,
+    connectionAttempts: 0,
+    connectionWatcher: null,
     wsInterval:null
   }),
   methods: {
@@ -121,6 +136,28 @@ export default {
         })
 
         installResponseInterceptor()
+    },
+
+    /* Connection to the server lost: the modal (ConnectionLost.vue) appears and a watcher probes
+     * `/config` every 5 seconds until it answers. Created lazily, on the first loss. */
+    ensureConnectionWatcher() {
+        if (this.connectionWatcher != null) return this.connectionWatcher
+        this.connectionWatcher = createConnectionWatcher({
+            probe: () => probeServer(axios, this.$store.state.apiurl),
+            onChange: (state) => {
+                this.connectionLost = state.lost
+                this.connectionAttempts = state.attempts
+            },
+        })
+        return this.connectionWatcher
+    },
+
+    reportConnectionError(error) {
+        this.ensureConnectionWatcher().reportFailure(error)
+    },
+
+    reportApiSuccess() {
+        if (this.connectionWatcher != null) this.connectionWatcher.noteSuccess()
     },
 
     /* An authentication refusal ends the session, any other API error is reported. A 401 on the
@@ -349,6 +386,11 @@ export default {
     if (this.sessionTimer != null) {
       clearTimeout(this.sessionTimer)
       this.sessionTimer = null
+    }
+
+    if (this.connectionWatcher != null) {
+      this.connectionWatcher.stop()
+      this.connectionWatcher = null
     }
 
     // Clean up listener
