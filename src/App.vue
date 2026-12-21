@@ -14,7 +14,7 @@ import _ from "lodash";
 import { elementLocale, getLocale } from "./i18n-setup";
 import { exportNotificationBody } from "./utils/exportNotification";
 import ConnectionLost from "./components/ConnectionLost.vue";
-import { createConnectionWatcher, probeServer } from "./utils/connection";
+import { createConnectionWatcher, probeServer, startHeartbeat } from "./utils/connection";
 import {
   refusalKind,
   sessionExpiry,
@@ -100,10 +100,14 @@ export default {
     // The timer armed from `cred.expires_at`: see `scheduleSessionEnd`.
     sessionTimer: null,
     // The connection modal: `connectionLost` drives its visibility, `connectionAttempts` the
-    // retry counter; `connectionWatcher` is created on the first loss only.
+    // retry counter. The watcher and the idle heartbeat start with the console (`created`);
+    // the last two fields hold the window listeners so `beforeUnmount` can remove them.
     connectionLost: false,
     connectionAttempts: 0,
     connectionWatcher: null,
+    connectionHeartbeat: null,
+    browserOfflineHandler: null,
+    browserOnlineHandler: null,
     wsInterval:null
   }),
   methods: {
@@ -138,9 +142,13 @@ export default {
         installResponseInterceptor()
     },
 
-    /* Connection to the server lost: the modal (ConnectionLost.vue) appears and a watcher probes
-     * `/config` every 5 seconds until it answers. Created lazily, on the first loss. */
-    ensureConnectionWatcher() {
+    /* Connection supervision starts with the console, not with the first failed call: a
+     * heartbeat probes `/config` every 30 seconds, so a server or a network that dies while the
+     * user is reading a screen (no call in flight) is still noticed, and the browser's own
+     * `offline` event catches a dropped Wi-Fi at once. Both feed the watcher of
+     * `utils/connection.js`: the modal (ConnectionLost.vue) opens and its 5-second retry loop
+     * takes over from the heartbeat until the server answers. */
+    startConnectionWatch() {
         if (this.connectionWatcher != null) return this.connectionWatcher
         this.connectionWatcher = createConnectionWatcher({
             probe: () => probeServer(axios, this.$store.state.apiurl),
@@ -149,11 +157,23 @@ export default {
                 this.connectionAttempts = state.attempts
             },
         })
+        this.connectionHeartbeat = startHeartbeat({
+            probe: () => probeServer(axios, this.$store.state.apiurl),
+            onUnreachable: () => this.connectionWatcher.reportFailure(new Error('heartbeat: server unreachable')),
+        })
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            this.browserOfflineHandler = () => this.connectionWatcher.reportFailure(new Error('browser offline'))
+            this.browserOnlineHandler = () => this.connectionWatcher.checkNow()
+            window.addEventListener('offline', this.browserOfflineHandler)
+            window.addEventListener('online', this.browserOnlineHandler)
+            // Opened while the browser already knows there is no network: say it without waiting.
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) this.browserOfflineHandler()
+        }
         return this.connectionWatcher
     },
 
     reportConnectionError(error) {
-        this.ensureConnectionWatcher().reportFailure(error)
+        this.startConnectionWatch().reportFailure(error)
     },
 
     reportApiSuccess() {
@@ -336,6 +356,9 @@ export default {
    * any child exists. */
   created: function() {
     this.enableInterceptor()
+    // Started here for the same reason as the interceptor: the heartbeat and the offline
+    // listener must exist before any screen mounts, not on the first failed call.
+    this.startConnectionWatch()
     // A session restored from `localStorage` may already be over, and one that is not already has
     // an end: armed here, before the first screen asks anything of the API.
     this.scheduleSessionEnd()
@@ -387,6 +410,18 @@ export default {
       clearTimeout(this.sessionTimer)
       this.sessionTimer = null
     }
+
+    if (this.connectionHeartbeat != null) {
+      this.connectionHeartbeat.stop()
+      this.connectionHeartbeat = null
+    }
+
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      if (this.browserOfflineHandler) window.removeEventListener('offline', this.browserOfflineHandler)
+      if (this.browserOnlineHandler) window.removeEventListener('online', this.browserOnlineHandler)
+    }
+    this.browserOfflineHandler = null
+    this.browserOnlineHandler = null
 
     if (this.connectionWatcher != null) {
       this.connectionWatcher.stop()

@@ -10,16 +10,19 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import {
   CONNECTION_RETRY_INTERVAL,
+  CONNECTION_HEARTBEAT_INTERVAL,
   LOST_STATUSES,
   isConnectionLoss,
   probeServer,
   createConnectionWatcher,
+  startHeartbeat,
 } from '@/utils/connection'
 
 describe('connection — the decision', () => {
   it('names the gateway statuses and the 5-second delay', () => {
     expect(LOST_STATUSES).toEqual([502, 503, 504])
     expect(CONNECTION_RETRY_INTERVAL).toBe(5000)
+    expect(CONNECTION_HEARTBEAT_INTERVAL).toBe(30000)
   })
 
   it('treats a missing response as a lost connection (network error, timeout)', () => {
@@ -242,5 +245,100 @@ describe('connection — the watcher', () => {
     expect(state).toEqual({ lost: true, attempts: 1 })
 
     w.stop()
+  })
+})
+
+
+describe('connection — the idle heartbeat', () => {
+  let probe
+  let onUnreachable
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    probe = vi.fn()
+    onUnreachable = vi.fn()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const heartbeat = (extra = {}) => startHeartbeat({ probe, onUnreachable, ...extra })
+
+  it('probes every 30 seconds by default, silently while the server answers', async () => {
+    probe.mockResolvedValue(true)
+    const hb = heartbeat()
+
+    await vi.advanceTimersByTimeAsync(29999)
+    expect(probe).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(probe).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(probe).toHaveBeenCalledTimes(2)
+    expect(onUnreachable).not.toHaveBeenCalled()
+
+    hb.stop()
+  })
+
+  it('calls onUnreachable when an idle probe fails, and keeps ticking', async () => {
+    probe.mockResolvedValue(false)
+    const hb = heartbeat({ interval: 1000 })
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(onUnreachable).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(onUnreachable).toHaveBeenCalledTimes(2)
+
+    hb.stop()
+  })
+
+  it('treats a probe that rejects as unreachable', async () => {
+    probe.mockRejectedValue(new Error('boom'))
+    const hb = heartbeat({ interval: 1000 })
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(onUnreachable).toHaveBeenCalledTimes(1)
+
+    hb.stop()
+  })
+
+  it('stop() clears the pending probe', async () => {
+    probe.mockResolvedValue(true)
+    const hb = heartbeat({ interval: 1000 })
+
+    hb.stop()
+    await vi.advanceTimersByTimeAsync(60000)
+
+    expect(probe).not.toHaveBeenCalled()
+  })
+
+  it('a heartbeat stopped while its probe is in flight does not rearm', async () => {
+    let release
+    probe.mockReturnValue(new Promise((resolve) => { release = resolve }))
+    const hb = heartbeat({ interval: 1000 })
+
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(probe).toHaveBeenCalledTimes(1)
+
+    hb.stop() // no timer armed at this moment: only the in-flight probe remains
+    release(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(probe).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the global timers by default', async () => {
+    probe.mockResolvedValue(true)
+    const hb = startHeartbeat({ probe, onUnreachable })
+
+    await vi.advanceTimersByTimeAsync(30000)
+    expect(probe).toHaveBeenCalledTimes(1)
+
+    hb.stop()
   })
 })
