@@ -125,6 +125,7 @@ describe('ReportGenerator — submission', () => {
     await flushPromises()
 
     expect(emitted).toHaveBeenCalled()
+    expect(emitted.mock.calls[0][0]).toEqual({ id: 'id_1', report: record })
     expect(wrapper.emitted('dialogclose')).toBeTruthy()
   })
 

@@ -441,7 +441,10 @@ export default {
             });
             return;
           }
-          this.$globalbus.$emit("reportgenerated");
+          this.$globalbus.$emit("reportgenerated", {
+            id: response.data.id,
+            report: this.record
+          });
           this.closeDialog();
         })
         .catch(error => {

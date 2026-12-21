@@ -189,7 +189,7 @@
             effect="dark"
             :content="$t('generic.logs')"
             placement="bottom"
-            v-if="(scope.row._source.report.reportType=='notebook' || scope.row._source.report.reportType=='notebook_doc') && $store.getters.creds.hasPrivilege('reporteditor')"
+            v-if="(scope.row._source.report.reportType=='notebook' || scope.row._source.report.reportType=='notebook_doc') && $store.getters.creds.hasPrivilege('reporteditor') && scope.row._source.treatment.status != 'Waiting'"
           >
             <el-button
               size="small"
@@ -203,7 +203,7 @@
             effect="dark"
             :content="$t('report.regenerate')"
             placement="bottom"
-            v-if="$store.getters.creds.hasPrivilege('reporteditor')"
+            v-if="$store.getters.creds.hasPrivilege('reporteditor') && scope.row._source.treatment.status != 'Waiting'"
           >
             <el-button
               size="small"
@@ -265,16 +265,81 @@ export default {
     curReport: {},
     logObj: {},
     selectedReportInfos: {},
-    tableInfo: []
+    tableInfo: [],
+    waitingTimer: null
   }),
   props: {
     config: {
       type: Object
+    },
+    // The job submitted from the report list: shown immediately as Waiting, without waiting
+    // for the next Elasticsearch refresh or for the 5-second poll.
+    pendingReport: {
+      type: Object,
+      default: null
+    }
+  },
+  watch: {
+    pendingReport: function(payload) {
+      if (payload) {
+        this.addPendingReport(payload);
+        this.loadData();
+      }
     }
   },
   methods: {
     computeTranslatedText: function(inText,inLocale){      
       return computeTranslatedText(inText,inLocale);
+    },
+    addPendingReport(payload) {
+      if (!payload || !payload.id) return;
+      const id = String(payload.id);
+      if (this.tableData.some(row => row._id === id)) return;
+
+      const user = (this.$store.getters.creds && this.$store.getters.creds.user) || {};
+      const report = payload.report
+        ? JSON.parse(JSON.stringify(payload.report))
+        : { title: "", parameters: [], icon: "file", reportType: "" };
+      if (!Array.isArray(report.parameters)) report.parameters = [];
+
+      const row = {
+        _id: id,
+        _index: "nyx_reporttask",
+        __pending: true,
+        _source: {
+          id: id,
+          creds: {
+            user: {
+              id: user.id || user.login || "",
+              login: user.login || "",
+              user: user.user || user.login || ""
+            }
+          },
+          report: report,
+          treatment: {
+            status: "Waiting",
+            creation: new Date().toISOString(),
+            error: "",
+            duration: 0
+          },
+          downloads: []
+        }
+      };
+      this.tableData = [row, ...this.tableData];
+      this.scheduleWaitingRefresh();
+    },
+    scheduleWaitingRefresh() {
+      if (this.waitingTimer) clearTimeout(this.waitingTimer);
+      this.waitingTimer = null;
+      const waiting = this.tableData.some(
+        row => row._source && row._source.treatment && row._source.treatment.status === "Waiting"
+      );
+      if (waiting) {
+        this.waitingTimer = setTimeout(() => {
+          this.waitingTimer = null;
+          this.loadData();
+        }, 1500);
+      }
     },
     openLogs(index, row) {
       console.log("openLogs");
@@ -357,6 +422,7 @@ export default {
             position: "bottom-right"
           });
 
+          this.addPendingReport({ id: response.data.id, report: row._source.report });
           setTimeout(() => {
             this.loadData();
           }, 500);
@@ -584,13 +650,19 @@ export default {
           if (response.data.error != "") console.log("Report list error...");
           else {
             //console.log(response.data.records);
-            for (var i in response.data.records) {
-              // console.log(response.data.records[i]._source.report);
-              response.data.records[i]._source.report = JSON.parse(
-                response.data.records[i]._source.report
-              );
+            const records = response.data.records || [];
+            for (var i in records) {
+              // console.log(records[i]._source.report);
+              if (typeof records[i]._source.report === "string") {
+                records[i]._source.report = JSON.parse(records[i]._source.report);
+              }
             }
-            this.tableData = response.data.records;
+            // Keep the optimistic rows until Elasticsearch has indexed the same job.
+            const pending = this.tableData.filter(
+              row => row.__pending && !records.some(record => record._id === row._id)
+            );
+            this.tableData = [...pending, ...records];
+            this.scheduleWaitingRefresh();
           }
           this.loadingData = false;
         })
@@ -605,6 +677,7 @@ export default {
     }
   },
   created: function() {
+    if (this.pendingReport) this.addPendingReport(this.pendingReport);
     this.loadData();
     this.timer = setInterval(this.loadData, 5000);
   },
@@ -612,6 +685,7 @@ export default {
   mounted: function() {},
   beforeUnmount: function() {
     clearInterval(this.timer);
+    if (this.waitingTimer) clearTimeout(this.waitingTimer);
   }
 };
 </script>

@@ -30,6 +30,7 @@
           <component
             :config="$store.getters.currentSubCategory.apps[0]"
             v-bind:is="$store.getters.currentSubCategory.apps[0].config.controller"
+            v-bind="reportTaskProps($store.getters.currentSubCategory.apps[0])"
           ></component>
         </div>
       </div>
@@ -70,7 +71,7 @@
             </div>
             <div v-else>
                <!-- v-if="selectedTab===app.rec_id" -->
-              <component :config="app" v-bind:is="app.config.controller" :key="app.rec_id"></component>
+              <component :config="app" v-bind:is="app.config.controller" :key="app.rec_id" v-bind="reportTaskProps(app)"></component>
             </div>
           </div>
           <!-- <div v-else>LOADING</div> -->
@@ -153,6 +154,7 @@ const myExport = {
   data: () => ({ 
     selectedTab: null, 
     loading: false,
+    pendingReport: null,
     // currentSubCategory: null
     }),
   components: {
@@ -221,6 +223,12 @@ const myExport = {
       if(path != this.$route.path)
         this.$router.push(path);
     },
+    reportTaskProps: function(app) {
+      if (app && app.config && app.config.controller == "ReportTask") {
+        return { pendingReport: this.pendingReport };
+      }
+      return {};
+    },
   },
   mounted: function() {
     console.log('MOUNTED GenericComponent')
@@ -230,7 +238,8 @@ const myExport = {
     // The handlers are kept on the instance: `$off(type)` without a handler (mitt) removes
     // *every* subscriber of the type, including the `App.vue` one that shows the global
     // notifications. Both of its own therefore have to be removable, and only them.
-    this.onReportGenerated = () => {
+    this.onReportGenerated = (payload) => {
+      this.pendingReport = payload || null;
       for (var i in this.$store.getters.currentSubCategory.apps) {
         var app = this.$store.getters.currentSubCategory.apps[i];
         if (app.config.controller == "ReportTask") {

@@ -28,7 +28,7 @@ const stubs = {
   Grafana: stub('Grafana'),
   Form: stub('Form'),
   Upload: stub('Upload'),
-  ReportTask: stub('ReportTask'),
+  ReportTask: { name: 'ReportTask', template: `<div class="reporttask-stub" />`, props: ['config', 'pendingReport'] },
 }
 
 const app = (overrides = {}) => ({
@@ -171,6 +171,22 @@ describe('GenericComponent — plusieurs applications', () => {
     await wrapper.vm.$nextTick()
 
     expect(wrapper.vm.selectedTab).toBe('rec-r')
+  })
+
+  it('transmet le rapport soumis à l\'onglet des tâches', async () => {
+    const withReports = [
+      ...apps,
+      app({ rec_id: 'rec-r', loc_title: 'Tasks', type: undefined, config: { controller: 'ReportTask' } }),
+    ]
+    seed(withReports, 'rec-a')
+    const pending = { id: 'id_new', report: { title: 'Monthly energy', parameters: [] } }
+
+    const { wrapper } = await mountPage()
+    globalBus.$emit('reportgenerated', pending)
+    await wrapper.vm.$nextTick()
+    await flushPromises()
+
+    expect(wrapper.findComponent(stubs.ReportTask).props('pendingReport')).toEqual(pending)
   })
 })
 
