@@ -75,6 +75,12 @@
               @click="submitNewPassword()"
             >{{ $t("firstlogin.submit") }}</el-button>
             <div class="login_error" v-if="newPassword.error">{{ newPassword.error }}</div>
+            <el-button
+              class="force-change-cancel"
+              link
+              type="primary"
+              @click="cancelForcedChange()"
+            >{{ $t("firstlogin.other_account") }}</el-button>
           </el-col>
         </el-form>
       </el-card>
@@ -389,6 +395,17 @@ export default {
           const details = error && error.response && error.response.data;
           p.error = (details && details.error) || this.$t("firstlogin.failed");
         });
+    },
+    /* Back to the sign-in form for another account: the provisional session is revoked rather than
+     * left open — its token stays valid 24 h in Redis and `localStorage.authResponse` would bring
+     * the panel back on the next reload — and the screen remembered for the return trip belongs to
+     * the account being left. */
+    cancelForcedChange() {
+      this.$store.state.redirection = null;
+      this.$store.commit({ type: "logout", data: {} });
+      this.forceChange = false;
+      this.newPassword = { current: "", first: "", second: "", error: "" };
+      this.form.error = "";
     },
     /* Back to the page the session was interrupted on. `App.vue` leaves it in `state.redirection`
      * before sending the user here, and the value is cleared once used — `Login.vue` reads the same
@@ -728,6 +745,12 @@ export default {
    also grow when a message is added (bad input, refused password). */
 .login-card.force {
   min-height: 340px;
+}
+
+/* Under the change button: a link, not a second call to action — leaving is the exception here. */
+.force-change-cancel {
+  display: block;
+  margin: 12px auto 0;
 }
 
 .login-form .el-input__inner{

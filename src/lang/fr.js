@@ -71,6 +71,7 @@ export const messages = {
         new: 'Nouveau mot de passe (12 caractères minimum)',
         repeat: 'Répétez le nouveau mot de passe',
         submit: 'Enregistrer et continuer',
+        other_account: 'Se connecter avec un autre compte',
         mismatch: 'Les deux saisies diffèrent.',
         too_short: 'Le mot de passe doit contenir au moins 12 caractères.',
         failed: 'Le changement a échoué.',
