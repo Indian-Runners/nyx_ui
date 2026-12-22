@@ -17,7 +17,14 @@
  * fixed date wins when both are requested.
  *
  * The end of day is pushed to 23:59:59.999: without that, a report of the same day would miss
- * everything that happened after midnight.
+ * everything that happened after midnight. The bound is set on a copy of the date: `setHours`
+ * on the value itself moved the end of the chosen period — and of the fixed date — for the next
+ * query as well.
+ *
+ * `parameters` are the other parameters' current values, for the dependent filters
+ * (`escombofilters`): each filter names a parameter, an Elasticsearch field and optionally a map
+ * from the parameter's choices to the values the index holds. A filter whose parameter has no
+ * value yet adds nothing, so the list is not empty because a sibling question is unanswered.
  */
 export function buildParameterValuesQuery({
   par,
@@ -25,6 +32,7 @@ export function buildParameterValuesQuery({
   fixdate = false,
   intervalValue = null,
   fixdateValue = null,
+  parameters = null,
 } = {}) {
   const query = {
     size: 0,
@@ -38,53 +46,64 @@ export function buildParameterValuesQuery({
     },
   };
 
-  if (par.usetimestamp && interval && intervalValue) {
-    query.query = {
-      bool: {
-        must: [
-          {
-            range: {
-              [par.timestampfield]: {
-                gte: intervalValue.start.toISOString(),
-                lte: new Date(intervalValue.end.setHours(23, 59, 59, 999)).toISOString(),
-              },
-            },
-          },
-        ],
+  const must = [];
+  const fixedDate = par.usetimestamp && fixdate && fixdateValue;
+
+  if (par.usetimestamp && interval && intervalValue && !fixedDate) {
+    const end = new Date(intervalValue.end.getTime());
+    end.setHours(23, 59, 59, 999);
+    must.push({
+      range: {
+        [par.timestampfield]: {
+          gte: intervalValue.start.toISOString(),
+          lte: end.toISOString(),
+        },
       },
-    };
+    });
   }
 
-  if (par.usetimestamp && fixdate && fixdateValue) {
-    query.query = {
-      bool: {
-        must: [
-          {
-            range: {
-              [par.timestampfield]: {
-                gte: fixdateValue.toISOString(),
-                lte: new Date(fixdateValue.setHours(23, 59, 59, 999)).toISOString(),
-              },
-            },
-          },
-        ],
+  if (fixedDate) {
+    const end = new Date(fixdateValue.getTime());
+    end.setHours(23, 59, 59, 999);
+    must.push({
+      range: {
+        [par.timestampfield]: {
+          gte: fixdateValue.toISOString(),
+          lte: end.toISOString(),
+        },
       },
-    };
+    });
   }
 
   if (par.useboolean) {
-    if (par.usetimestamp) {
-      // The time clause already occupies `must[0]`: the boolean completes it.
-      if (query.query && query.query.bool) {
-        query.query.bool.must[1] = { term: { [par.booleanfield]: true } };
+    must.push({ term: { [par.booleanfield]: true } });
+  }
+
+  if (Array.isArray(par.escombofilters) && Array.isArray(parameters)) {
+    for (const filter of par.escombofilters) {
+      if (!filter || !filter.field || !filter.parameter) continue;
+
+      const source = parameters.find((candidate) => candidate.name === filter.parameter);
+      if (!source || source.value === undefined || source.value === null || source.value === '') {
+        continue;
       }
-    } else {
-      query.query = {
-        bool: {
-          must: [{ term: { [par.booleanfield]: true } }],
-        },
-      };
+
+      let value = source.value;
+      if (
+        filter.values &&
+        !Array.isArray(filter.values) &&
+        Object.prototype.hasOwnProperty.call(filter.values, value)
+      ) {
+        value = filter.values[value];
+      }
+      if (value === undefined || value === null || value === '') continue;
+
+      must.push({ term: { [filter.field]: value } });
     }
+  }
+
+  if (must.length) {
+    query.query = { bool: { must } };
   }
 
   return query;

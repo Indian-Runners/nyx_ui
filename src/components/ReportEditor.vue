@@ -209,17 +209,30 @@
         </el-tab-pane>
 
         <el-tab-pane :label="$t('configdetails.parameters')" name="parameters">
-          <el-row v-for="(param, index) in newRec.parameters" :key="index">
+          <el-row
+            v-for="(param, index) in newRec.parameters || []"
+            :key="index"
+            class="report-parameter-row"
+            :style="{
+              border: '1px solid var(--el-border-color)',
+              borderRadius: '4px',
+              padding: '12px 12px 0',
+              marginBottom: '12px',
+            }"
+          >
             <el-col :span="5">
               <el-form-item :label="$t('rep.parameter')+' '+(index+1)" :label-width="formLabelWidth">
                 <el-input size="small" v-model="param.title" :placeholder="$t('cfg.title')" autocomplete="off"></el-input>
+              </el-form-item>
+              <el-form-item :label="$t('rep.parameter_name')" :label-width="formLabelWidth">
+                <el-input size="small" v-model="param.name" :placeholder="$t('rep.parameter_name')" autocomplete="off"></el-input>
               </el-form-item>
             </el-col>
             <el-col :span="5">
               <el-form-item :label="$t('cfg.type')" :label-width="formLabelWidth">
                 <el-select
                   v-model="param.type"
-                  @change="param.value=null"
+                  @change="paramTypeChanged(param)"
                   :placeholder="$t('cfg.select')"
                   size="small"
                 >
@@ -380,6 +393,93 @@
                   circle
                   plain
                 ></el-button>
+              </el-form-item>
+            </el-col>
+            <el-col :span="24" v-if="param.type == 'escombo'">
+              <el-form-item :label="$t('rep.escombo_filters')" :label-width="formLabelWidth">
+                <div :style="{ width: '100%' }">
+                  <el-row
+                    v-for="(filter, filterIndex) in param.escombofilters || []"
+                    :key="filterIndex"
+                    :gutter="8"
+                    :style="{ marginBottom: '8px' }"
+                    align="middle"
+                  >
+                    <el-col :span="5">
+                      <el-select
+                        v-model="filter.parameter"
+                        @change="filterParameterChanged(filter)"
+                        :placeholder="$t('rep.filter_parameter')"
+                        size="small"
+                        :style="{ width: '100%' }"
+                      >
+                        <el-option
+                          v-for="item in filterParameterOptions(param)"
+                          :key="item"
+                          :label="item"
+                          :value="item"
+                        ></el-option>
+                      </el-select>
+                    </el-col>
+                    <el-col :span="6">
+                      <el-select
+                        v-model="filter.field"
+                        :placeholder="$t('rep.filter_field')"
+                        size="small"
+                        filterable
+                        :style="{ width: '100%' }"
+                      >
+                        <el-option
+                          v-for="item in fieldOptions"
+                          :key="item"
+                          :label="item"
+                          :value="item"
+                        ></el-option>
+                      </el-select>
+                    </el-col>
+                    <el-col :span="11">
+                      <div
+                        v-if="filterSourceChoices(filter).length"
+                        :style="{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: '10px',
+                        }"
+                      >
+                        <div
+                          v-for="choice in filterSourceChoices(filter)"
+                          :key="choice"
+                          :style="{ display: 'flex', alignItems: 'center', gap: '4px' }"
+                        >
+                          <span>{{ choice }} →</span>
+                          <el-input
+                            v-model="filter.values[choice]"
+                            size="small"
+                            :style="{ width: '90px' }"
+                            :placeholder="$t('rep.filter_value')"
+                            autocomplete="off"
+                          ></el-input>
+                        </div>
+                      </div>
+                      <span
+                        v-else
+                        :style="{ fontSize: '12px', color: 'var(--el-text-color-secondary)' }"
+                      >{{ $t('rep.filter_source_combo_hint') }}</span>
+                    </el-col>
+                    <el-col :span="2">
+                      <el-button
+                        size="small"
+                        @click="removeEscomboFilter(param, filterIndex)"
+                        type="danger"
+                        :icon="$icons.Delete"
+                        circle
+                        plain
+                      ></el-button>
+                    </el-col>
+                  </el-row>
+                  <el-button size="small" @click="addEscomboFilter(param)">{{ $t('rep.add_filter') }}</el-button>
+                </div>
               </el-form-item>
             </el-col>
           </el-row>
@@ -826,6 +926,7 @@ export default {
     },
     prepareData: function() {
       this.newRec = JSON.parse(JSON.stringify(this.record));
+      this.normalizeParameters();
       //this.reportForm.newRec=this.newRec;
 
       this.activeName = "main";
@@ -933,6 +1034,59 @@ export default {
         position: "bottom-right"
       });
       this.closeDialog();
+    },
+    /* A report saved before the dependent filters existed carries no `escombofilters`, and one
+       whose filter `values` was stored as a list or a string must not break the mapping editor:
+       every filter gets an object, created empty where it is missing. */
+    normalizeParameters: function() {
+      if (!Array.isArray(this.newRec.parameters)) return;
+      for (const param of this.newRec.parameters) {
+        if (!Array.isArray(param.escombofilters)) continue;
+        for (const filter of param.escombofilters) {
+          if (
+            !filter.values ||
+            Array.isArray(filter.values) ||
+            typeof filter.values !== "object"
+          ) {
+            filter.values = {};
+          }
+        }
+      }
+    },
+    /* Changing the type clears the default value (it belonged to the previous type) and gives an
+       escombo parameter its `escombofilters` list, so the editor has something to add to. */
+    paramTypeChanged: function(param) {
+      param.value = null;
+      if (param.type === "escombo" && !Array.isArray(param.escombofilters)) {
+        param.escombofilters = [];
+      }
+    },
+    /** The parameters a filter may depend on: every named parameter except its own. */
+    filterParameterOptions: function(param) {
+      return (this.newRec.parameters || [])
+        .filter((candidate) => candidate.name && (!param || candidate.name !== param.name))
+        .map((candidate) => candidate.name);
+    },
+    /** The choices of the combo parameter a filter depends on, for the value mapping. */
+    filterSourceChoices: function(filter) {
+      const source = (this.newRec.parameters || []).find(
+        (candidate) => candidate.name === filter.parameter
+      );
+      if (!source || source.type !== "combo" || !source.combos) return [];
+      return String(source.combos)
+        .split(",")
+        .map((choice) => choice.trim())
+        .filter(Boolean);
+    },
+    filterParameterChanged: function(filter) {
+      filter.values = {};
+    },
+    addEscomboFilter: function(param) {
+      if (!Array.isArray(param.escombofilters)) param.escombofilters = [];
+      param.escombofilters.push({ parameter: "", field: "", values: {} });
+    },
+    removeEscomboFilter: function(param, index) {
+      if (Array.isArray(param.escombofilters)) param.escombofilters.splice(index, 1);
     },
     addParameter: function() {
       if (this.newRec.parameters === undefined) this.newRec.parameters = [];
