@@ -38,6 +38,7 @@ export const messages = {
         new: 'Nieuw wachtwoord (minimaal 12 tekens)',
         repeat: 'Herhaal het nieuwe wachtwoord',
         submit: 'Opslaan en doorgaan',
+        other_account: 'Aanmelden met een ander account',
         mismatch: 'De twee invoeren verschillen.',
         too_short: 'Het wachtwoord moet minstens 12 tekens bevatten.',
         failed: 'De wijziging is mislukt.',

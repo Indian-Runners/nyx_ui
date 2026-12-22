@@ -38,6 +38,7 @@ export const messages = {
         new: 'New password (12 characters minimum)',
         repeat: 'Repeat the new password',
         submit: 'Save and continue',
+        other_account: 'Sign in with another account',
         mismatch: 'The two entries differ.',
         too_short: 'The password must be at least 12 characters long.',
         failed: 'The change failed.',

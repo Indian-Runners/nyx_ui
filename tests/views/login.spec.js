@@ -330,6 +330,27 @@ describe('Login.vue — changement de mot de passe', () => {
     expect(wrapper.vm.forceChange).toBe(false)
     expect(wrapper.find('.login-card.force').exists()).toBe(false)
   })
+
+  it('un bouton ramene au formulaire pour se connecter avec un autre compte', async () => {
+    const wrapper = await mountWithForcedChange()
+    axios.get.mockResolvedValue({ data: { error: '' } })
+    store.state.redirection = '/main/rec-1'
+
+    const button = wrapper.find('.force-change-cancel')
+    expect(button.exists()).toBe(true)
+    await button.trigger('click')
+    await flushPromises()
+
+    // The provisional session is revoked, not left behind: the token would stay valid 24 h in
+    // Redis and the stored answer would reopen the panel on the next reload.
+    expect(axios.get).toHaveBeenCalledWith('api/v1/cred/logout?token=token-abc')
+    expect(store.state.creds.token).toBeFalsy()
+    expect(localStorage.authResponse).toBeUndefined()
+    expect(store.state.redirection).toBeNull()
+    expect(wrapper.vm.forceChange).toBe(false)
+    expect(wrapper.find('.login-card.force').exists()).toBe(false)
+    expect(wrapper.find('.login-card').exists()).toBe(true)
+  })
 })
 
 describe('bouton GitHub et hauteur de la carte', () => {
