@@ -127,7 +127,7 @@
             </el-col>
             <el-col :span="12" v-if="param.type == 'escombo'">
               <el-form-item :label="param.title" :label-width="formLabelWidth">
-                <el-select size="small" v-model="param.value" :placeholder="$t('cfg.select_type')" @change="paramsChanged()">
+                <el-select size="small" filterable default-first-option v-model="param.value" :placeholder="$t('cfg.select_type')" @change="paramsChanged()">
                   <el-option
                     v-for="item in param.valuelist"
                     :key="item"
@@ -517,7 +517,7 @@ export default {
       axios
         .post(url, { size: 1000 })
         .then(response => {
-          if (response.data.error != "") {/* ignore */}
+          if (response.data.error) {/* ignore */}
           else {
             this.reports = response.data.records;
             
@@ -592,6 +592,7 @@ export default {
         fixdate,
         intervalValue,
         fixdateValue,
+        parameters: this.recordin.parameters,
       });
 
       const url = parameterValuesUrl({
@@ -603,7 +604,7 @@ export default {
       axios
         .post(url, query)
         .then(response => {
-          if (response.data.error != "") {
+          if (response.data.error) {
             this.$notify({
               title: "Failed",
               type: "danger",
@@ -613,7 +614,18 @@ export default {
             return;
           }
 
-          par.valuelist = valuesFromBuckets(response.data);
+          const values = valuesFromBuckets(response.data);
+          par.valuelist = values;
+          // The chosen value survives a refresh of the list only if the list still offers it:
+          // the dependent filters and the time bound can make a stored choice disappear.
+          if (
+            par.value === undefined ||
+            par.value === null ||
+            par.value === "" ||
+            !values.includes(par.value)
+          ) {
+            par.value = null;
+          }
           this.$forceUpdate();
         })
         .catch(() => {});
@@ -661,7 +673,7 @@ export default {
       axios
         .post(url, { size: 1000 })
         .then(response => {
-          if (response.data.error != "") {/* ignore */}
+          if (response.data.error) {/* ignore */}
           else {
             //console.log(response.data.records);
            // console.log(this);

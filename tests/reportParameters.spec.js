@@ -185,3 +185,90 @@ describe('rangeShortcut', () => {
     expect(now.getTime()).not.toBe(0)
   })
 })
+
+describe('buildParameterValuesQuery — filtres dépendants', () => {
+  const FILTERED = {
+    ...PARAM,
+    escombofilters: [{ parameter: 'country', field: 'country_code', values: { Belgium: 'BE' } }],
+  }
+
+  it('ajoute un terme par filtre dont le paramètre source a une valeur', () => {
+    const query = buildParameterValuesQuery({
+      par: FILTERED,
+      parameters: [{ name: 'country', value: 'Belgium' }],
+    })
+
+    // The combo shows `Belgium`, the index stores `BE`: the mapping translates between the two.
+    expect(query.query.bool.must).toEqual([{ term: { country_code: 'BE' } }])
+  })
+
+  it('passe la valeur telle quelle quand aucun mapping n\'est déclaré', () => {
+    const query = buildParameterValuesQuery({
+      par: { ...PARAM, escombofilters: [{ parameter: 'country', field: 'country' }] },
+      parameters: [{ name: 'country', value: 'BE' }],
+    })
+
+    expect(query.query.bool.must).toEqual([{ term: { country: 'BE' } }])
+  })
+
+  it('ignore un filtre vide, inconnu ou dont la valeur mappée est vide', () => {
+    const query = buildParameterValuesQuery({
+      par: {
+        ...PARAM,
+        escombofilters: [
+          null,
+          { parameter: '', field: 'x' },
+          { parameter: 'unknown', field: 'x' },
+          { parameter: 'empty', field: 'x' },
+          { parameter: 'mapped', field: 'x', values: { A: '' } },
+          { parameter: 'no_field' },
+        ],
+      },
+      parameters: [
+        { name: 'empty', value: '' },
+        { name: 'mapped', value: 'A' },
+        { name: 'no_field', value: 'A' },
+      ],
+    })
+
+    expect(query.query).toBeUndefined()
+  })
+
+  it('ne pose aucune clause quand il n\'y a pas de paramètres à lire', () => {
+    expect(buildParameterValuesQuery({ par: FILTERED }).query).toBeUndefined()
+  })
+
+  it('cumule période, booléen et filtres et ne mute pas la date reçue', () => {
+    const interval = {
+      start: new Date('2026-03-01T10:00:00Z'),
+      end: new Date('2026-03-07T10:00:00Z'),
+    }
+    const before = interval.end.toISOString()
+
+    const query = buildParameterValuesQuery({
+      par: {
+        ...PARAM,
+        usetimestamp: true,
+        useboolean: true,
+        escombofilters: [{ parameter: 'country', field: 'country' }],
+      },
+      interval: true,
+      intervalValue: interval,
+      parameters: [{ name: 'country', value: 'BE' }],
+    })
+
+    expect(query.query.bool.must).toHaveLength(3)
+    expect(query.query.bool.must[1]).toEqual({ term: { archived: true } })
+    expect(query.query.bool.must[2]).toEqual({ term: { country: 'BE' } })
+    // `setHours` used to run on the value itself: the next call saw a date already at 23:59:59.
+    expect(interval.end.toISOString()).toBe(before)
+  })
+
+  it('ajoute le booléen même sans borne de temps déclarée', () => {
+    // `usetimestamp` true but no date: the old code looked for a time clause to complete and
+    // dropped the boolean with it.
+    const query = buildParameterValuesQuery({ par: { ...PARAM, usetimestamp: true, useboolean: true } })
+
+    expect(query.query.bool.must).toEqual([{ term: { archived: true } }])
+  })
+})

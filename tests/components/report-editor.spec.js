@@ -163,3 +163,74 @@ describe('ReportEditor — depot du fichier JRXML', () => {
     expect(upload.closest('.el-form-item')).toBeTruthy()
   })
 })
+
+describe('ReportEditor — filtres dépendants (escombo)', () => {
+  it('ajoute puis retire un filtre sur un paramètre escombo', async () => {
+    const { wrapper } = await mountEditor({
+      parameters: [{ name: 'region', title: 'Region', type: 'escombo', value: '' }],
+    })
+    const param = wrapper.vm.newRec.parameters[0]
+
+    wrapper.vm.addEscomboFilter(param)
+    expect(param.escombofilters).toEqual([{ parameter: '', field: '', values: {} }])
+
+    wrapper.vm.removeEscomboFilter(param, 0)
+    expect(param.escombofilters).toEqual([])
+  })
+
+  it('normalise les filtres enregistrés sans mapping objet', async () => {
+    const { wrapper } = await mountEditor({
+      parameters: [
+        {
+          name: 'region',
+          type: 'escombo',
+          escombofilters: [
+            { parameter: 'country', field: 'code', values: ['a'] },
+            { parameter: 'p', field: 'f' },
+          ],
+        },
+      ],
+    })
+
+    expect(wrapper.vm.newRec.parameters[0].escombofilters).toEqual([
+      { parameter: 'country', field: 'code', values: {} },
+      { parameter: 'p', field: 'f', values: {} },
+    ])
+  })
+
+  it('propose les autres paramètres nommés et les choix du combo source', async () => {
+    const { wrapper } = await mountEditor({
+      parameters: [
+        { name: 'country', title: 'Country', type: 'combo', combos: ' BE, NL ,, FR ', value: '' },
+        {
+          name: 'region',
+          title: 'Region',
+          type: 'escombo',
+          escombofilters: [{ parameter: 'country', field: '', values: { BE: 'be' } }],
+        },
+      ],
+    })
+    const region = wrapper.vm.newRec.parameters[1]
+    const filter = region.escombofilters[0]
+
+    expect(wrapper.vm.filterParameterOptions(region)).toEqual(['country'])
+    expect(wrapper.vm.filterSourceChoices(filter)).toEqual(['BE', 'NL', 'FR'])
+    expect(wrapper.vm.filterSourceChoices({ parameter: 'region' })).toEqual([])
+
+    wrapper.vm.filterParameterChanged(filter)
+    expect(filter.values).toEqual({})
+  })
+
+  it('ouvre une liste de filtres quand le type passe à escombo', async () => {
+    const { wrapper } = await mountEditor({
+      parameters: [{ name: 'p', title: 'P', type: 'text', value: 'abc' }],
+    })
+    const param = wrapper.vm.newRec.parameters[0]
+
+    param.type = 'escombo'
+    wrapper.vm.paramTypeChanged(param)
+
+    expect(param.value).toBeNull()
+    expect(param.escombofilters).toEqual([])
+  })
+})
