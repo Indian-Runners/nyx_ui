@@ -48,7 +48,7 @@
                   type="datetime"
                   size="small"
                   :placeholder="$t('rep.select_datetime')"
-                  default-time="12:00:00"
+                  :default-time="defaultTime"
                 ></el-date-picker>
               </el-form-item>
             </el-col>
@@ -82,7 +82,9 @@ export default {
     fields: [],
     changed: false,
     modulo: 2,
-    orgStringifiedRecord: ""
+    orgStringifiedRecord: "",
+    // Element Plus reads `default-time` as a Date (`dayjs('12:00:00')` is an Invalid Date).
+    defaultTime: new Date(2000, 0, 1, 12, 0, 0)
   }),
   computed: {
     recordin: function() {

@@ -48,11 +48,9 @@
                 <el-time-select
                   size="small"
                   v-model="record._source.trigger.time"
-                  :picker-options="{
-                    start: '00:00',
-                    step: '00:15',
-                    end: '23:45'
-                  }"
+                  start="00:00"
+                  step="00:15"
+                  end="23:45"
                   :placeholder="$t('rep.select_time')"
                 ></el-time-select>
               </el-form-item>

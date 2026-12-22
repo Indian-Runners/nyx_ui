@@ -140,4 +140,22 @@ describe('ReportGenerator — submission', () => {
     expect(notify.mock.calls[0][0].type).toBe('danger')
     expect(wrapper.emitted('dialogclose')).toBeFalsy()
   })
+
+  it('gives the interval picker Date default times and Element Plus shortcuts', async () => {
+    // Element UI time strings ('00:00:00') parse to an Invalid Date in Element Plus, and
+    // `picker-options` is not read at all: the interval parameter could not be picked.
+    const wrapper = await mountGenerator()
+
+    const picker = wrapper.findComponent({ name: 'ElDatePicker' })
+    expect(picker.exists()).toBe(true)
+    for (const time of picker.props('defaultTime')) {
+      expect(time).toBeInstanceOf(Date)
+      expect(Number.isNaN(time.getTime())).toBe(false)
+    }
+    expect(picker.props('shortcuts')).toHaveLength(5)
+    for (const shortcut of picker.props('shortcuts')) {
+      const [start, end] = shortcut.value()
+      expect(start.getTime()).toBeLessThanOrEqual(end.getTime())
+    }
+  })
 })
