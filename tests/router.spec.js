@@ -14,7 +14,7 @@ import Login from '@/views/Login.vue'
 import Privacy from '@/views/Privacy.vue'
 import Main from '@/views/Main.vue'
 import GenericComponent from '@/components/GenericComponent.vue'
-import { LAST_APP_STORAGE_KEY } from '@/utils/session'
+import { LAST_APP_STORAGE_KEY, restoreSession } from '@/utils/session'
 
 /**
  * The screen a route mounts, resolved through its async wrapper.
@@ -175,5 +175,70 @@ describe('router — session guard', () => {
 
     expect(window.localStorage.getItem(LAST_APP_STORAGE_KEY)).toBe('rec-3')
     window.localStorage.removeItem(LAST_APP_STORAGE_KEY)
+  })
+
+  it('ne renvoie pas une session a mot de passe provisoire vers son application', async () => {
+    // Interrupted forced change, reloaded: the token is alive but the API refuses everything but
+    // the password change. Opening the remembered application mounted a frame whose every call
+    // answered MUST_CHANGE_PASSWORD, the interceptor pushed '/', and the guard sent it back.
+    store.state.creds = {
+      token: 'tok-new',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { mustResetPassword: true },
+    }
+    store.state.menus = [{ category: 'Admin', submenus: [{ apps: [{ rec_id: 'rec-7' }] }] }]
+    window.localStorage.setItem(LAST_APP_STORAGE_KEY, 'rec-7')
+
+    await router.push('/')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    window.localStorage.removeItem(LAST_APP_STORAGE_KEY)
+  })
+
+  it('ramene a la connexion une application demandee avec un mot de passe provisoire', async () => {
+    store.state.creds = {
+      token: 'tok-new',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { mustResetPassword: true },
+    }
+    store.state.redirection = null
+    store.state.forcePasswordChange = false
+
+    await router.push('/main/rec-1')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(store.state.redirection).toBe('/main/rec-1')
+    expect(store.state.forcePasswordChange).toBe(true)
+  })
+
+  it('garde la connexion sur un rechargement au milieu du changement obligatoire', async () => {
+    // The whole reload path: the stored sign-in answer still carries the provisional flag, main.js
+    // restores it, then the router resolves '/'. Before the fix the guard sent the caller to
+    // nyxLastApp, whose /status answered MUST_CHANGE_PASSWORD, and the console bounced back.
+    store.state.creds = { hasPrivilege: () => false }
+    store.state.menus = []
+    store.state.filteredmenus = []
+    window.localStorage.setItem(
+      'authResponse',
+      JSON.stringify({
+        data: {
+          cred: {
+            token: 'tok-prov',
+            expires_at: Math.floor(Date.now() / 1000) + 3600,
+            user: { login: 'alice', mustResetPassword: true, privileges: ['user'] },
+          },
+          menus: [{ category: 'Admin', submenus: [{ title: 'Users', apps: [{ rec_id: 'rec-7' }] }] }],
+        },
+      })
+    )
+    window.localStorage.setItem(LAST_APP_STORAGE_KEY, 'rec-7')
+    expect(restoreSession(store, window.localStorage)).toBe(true)
+
+    await router.push('/privacy')
+    await router.push('/')
+
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(store.state.creds.user.mustResetPassword).toBe(true)
+    window.localStorage.clear()
   })
 })

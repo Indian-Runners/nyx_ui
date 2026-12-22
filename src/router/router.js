@@ -5,6 +5,7 @@ import { flushRegistrations } from '@/utils/vue3shim'
 import {
   needsSession,
   sessionIsLive,
+  sessionNeedsPassword,
   signInLocation,
   rememberedApp,
   rememberApp,
@@ -137,16 +138,34 @@ function landingScreen(state) {
   return recId && hasApp(state.menus, recId) ? '/main/' + recId : null;
 }
 
+/**
+ * A provisional password keeps the sign-in screen as its destination.
+ *
+ * The token is alive — `sessionIsLive` says so — but the API refuses everything except the password
+ * change. Sending `/` to the remembered application mounted a frame whose every call answered
+ * `MUST_CHANGE_PASSWORD`, the interceptor pushed `/` again, and the guard sent it back to the
+ * application: a round trip that never rendered the change panel, only a blank console. A reload
+ * in the middle of the forced change landed there every time.
+ */
 router.beforeEach((to) => {
+  const throttled = sessionNeedsPassword(store.state);
   if (!needsSession(to.path)) {
     // The sign-in screen, opened while the browser holds a live session: that session came from
     // another tab or from a previous window, and the answer is the console — not a second form.
-    if (to.path === '/' && sessionIsLive(store.state)) {
+    if (to.path === '/' && sessionIsLive(store.state) && !throttled) {
       return landingScreen(store.state) || true;
     }
     return true;
   }
-  if (sessionIsLive(store.state)) return true;
+  if (sessionIsLive(store.state)) {
+    if (throttled) {
+      // The change panel of `Login.vue` opens on `forcePasswordChange`; the screen the caller
+      // asked for is kept in `redirection` so the panel returns to it once the password is stored.
+      store.state.forcePasswordChange = true;
+      return signInLocation(store.state, to.fullPath);
+    }
+    return true;
+  }
   return signInLocation(store.state, to.fullPath);
 });
 

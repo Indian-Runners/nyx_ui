@@ -284,6 +284,52 @@ describe('Login.vue — changement de mot de passe', () => {
     expect(wrapper.vm.newPassword.error).toBe('Password reused')
     expect(wrapper.vm.loginunderway).toBe(false)
   })
+
+  it('rouvre le panneau sur une session provisoire restauree apres un rechargement', async () => {
+    // Interrupted forced change: `forcePasswordChange` lived in memory only, so a reload left the
+    // panel shut and the guard sent the restored session to a screen refused on every call. The
+    // flag on the restored user document is what reopens the panel.
+    resetStore({
+      creds: {
+        token: 'token-abc',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { login: 'alice', mustResetPassword: true, privileges: ['user'] },
+      },
+      forcePasswordChange: false,
+    })
+
+    const { wrapper } = await mountLogin()
+
+    expect(wrapper.vm.forceChange).toBe(true)
+    expect(wrapper.find('.login-card.force').exists()).toBe(true)
+  })
+
+  it('efface le drapeau provisoire du magasin et de la reponse stockee', async () => {
+    // Left set, the flag reopened the panel on the next reload and the guard kept refusing the
+    // console on a token the API no longer throttled.
+    const wrapper = await mountWithForcedChange()
+    axios.post.mockResolvedValue({ data: { error: '' } })
+    expect(store.state.creds.user.mustResetPassword).toBe(true)
+
+    wrapper.vm.newPassword = { current: 'ancien', first: 'mot-de-passe-solide', second: 'mot-de-passe-solide', error: '' }
+    wrapper.vm.submitNewPassword()
+    await flushPromises()
+
+    expect(store.state.creds.user.mustResetPassword).toBe(false)
+    expect(JSON.parse(localStorage.authResponse).data.cred.user.mustResetPassword).toBe(false)
+  })
+
+  it('referme le panneau quand la session disparait', async () => {
+    // The provisional token expired or was logged out while the panel was open: the form would
+    // post with a token that no longer exists.
+    const wrapper = await mountWithForcedChange()
+
+    store.commit({ type: 'logout', data: {} })
+    await flushPromises()
+
+    expect(wrapper.vm.forceChange).toBe(false)
+    expect(wrapper.find('.login-card.force').exists()).toBe(false)
+  })
 })
 
 describe('bouton GitHub et hauteur de la carte', () => {

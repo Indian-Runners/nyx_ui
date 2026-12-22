@@ -445,6 +445,8 @@ export default createStore({
       state.activeApp = null;
       state.initialized = false;
       state.passwordRules = null;
+      // A provisional session that ends leaves no panel behind: the next sign-in decides again.
+      state.forcePasswordChange = false;
     },
     changeContainerSize(state, payload) {
       state.containerSize = payload.data;
