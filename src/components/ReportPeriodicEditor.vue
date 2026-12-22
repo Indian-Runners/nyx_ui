@@ -129,7 +129,7 @@
             </el-col>
             <el-col :span="12" v-if="param.type == 'escombo'">
               <el-form-item :label="param.title" :label-width="formLabelWidth">
-                <el-select size="small" v-model="param.value" :placeholder="$t('cfg.select_type')" @change="paramsChanged()">
+                <el-select size="small" filterable default-first-option v-model="param.value" :placeholder="$t('cfg.select_type')" @change="paramsChanged()">
                   <el-option
                     v-for="item in param.valuelist"
                     :key="item"
@@ -514,7 +514,7 @@ export default {
       axios
         .post(url, { size: 1000 })
         .then(response => {
-          if (response.data.error != "") {/* ignore */}
+          if (response.data.error) {/* ignore */}
           else {
             this.reports = response.data.records;
             
@@ -598,7 +598,9 @@ export default {
       if(par.usetimestamp && interval){
         let timestampfield = par.timestampfield
         let start = intervalValue.start.toISOString()
-        let end = new Date(intervalValue.end.setHours(23,59,59,999)).toISOString()
+        let intervalEndDate = new Date(intervalValue.end.getTime())
+        intervalEndDate.setHours(23,59,59,999)
+        let end = intervalEndDate.toISOString()
         query["query"]= {
                 "bool": {
                   "must": [
@@ -619,7 +621,8 @@ export default {
       if(par.usetimestamp && fixdate){
         let timestampfield = par.timestampfield
         let start = fixdateValue.toISOString()
-        let enddt = new Date(fixdateValue.setHours(23,59,59,999))
+        let enddt = new Date(fixdateValue.getTime())
+        enddt.setHours(23,59,59,999)
         let end = enddt.toISOString()
         query["query"]= {
                 "bool": {
@@ -668,7 +671,7 @@ export default {
       axios
         .post(url, query)
         .then(response => {
-          if (response.data.error != "") {
+          if (response.data.error) {
             this.$notify({
               title: "Failed",
               type: "danger",
@@ -734,7 +737,7 @@ export default {
       axios
         .post(url, { size: 1000 })
         .then(response => {
-          if (response.data.error != "") {/* ignore */}
+          if (response.data.error) {/* ignore */}
           else {
             //console.log(response.data.records);
            // console.log(this);

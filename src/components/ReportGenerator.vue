@@ -26,7 +26,7 @@
         </el-col>
         <el-col :span="12" v-if="param.type == 'escombo'">
           <el-form-item :label="param.title" :label-width="formLabelWidth">
-            <el-select size="small" v-model="param.value" :placeholder="$t('reportgenerator.select_type')">
+            <el-select size="small" filterable default-first-option v-model="param.value" :placeholder="$t('reportgenerator.select_type')">
               <el-option
                 v-for="item in param.valuelist"
                 :key="item"
@@ -381,7 +381,9 @@ export default {
       if(par.usetimestamp && interval){
         var timestampfield = par.timestampfield
         var start = intervalValue.start.toISOString()
-        var end = new Date(intervalValue.end.setHours(23,59,59,999)).toISOString()
+        var intervalEndDate = new Date(intervalValue.end.getTime())
+        intervalEndDate.setHours(23,59,59,999)
+        var end = intervalEndDate.toISOString()
         query["query"]= {
                 "bool": {
                   "must": [
@@ -402,7 +404,8 @@ export default {
       if(par.usetimestamp && fixdate){
         const timestampfield = par.timestampfield
         const start = fixdateValue.toISOString()
-        const enddt = new Date(fixdateValue.setHours(23,59,59,999))
+        const enddt = new Date(fixdateValue.getTime())
+        enddt.setHours(23,59,59,999)
         const end = enddt.toISOString()
         query["query"]= {
                 "bool": {
@@ -456,7 +459,7 @@ export default {
       axios
         .post(url, query)
         .then(response => {
-          if (response.data.error != "") {
+          if (response.data.error) {
             console.log("Unable to search...");
             this.$notify({
               title: "Failed",
@@ -492,7 +495,7 @@ export default {
       axios
         .post(url, { size: 1000 })
         .then(response => {
-          if (response.data.error != "") console.log("User list error...");
+          if (response.data.error) console.log("User list error...");
           else {
             this.users = response.data.records;
           }
@@ -561,7 +564,7 @@ export default {
       axios
         .post(url, message)
         .then(response => {
-          if (response.data.error != "") console.log("Report list error...");
+          if (response.data.error) console.log("Report list error...");
           else {
             console.log(this);
             this.$globalbus.$emit("reportgenerated");
