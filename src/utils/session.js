@@ -82,6 +82,19 @@ export function sessionIsLive(state, now) {
   return expiry > (now === undefined ? Date.now() : now);
 }
 
+/**
+ * Whether the password is still provisional (`MUST_CHANGE_PASSWORD`).
+ *
+ * The flag travels on the user document of the sign-in answer (`cred.user.mustResetPassword`),
+ * and therefore survives a reload through `localStorage.authResponse`. While it is set, the token
+ * only opens the password change and the logout: the console must show the change panel, and the
+ * route guard must not send `/#/` to a screen that answers `MUST_CHANGE_PASSWORD` to every call.
+ */
+export function sessionNeedsPassword(state) {
+  const user = state && state.creds && state.creds.user;
+  return !!(user && user.mustResetPassword === true);
+}
+
 /** The screens that cannot be rendered — nor even framed — without a session. */
 export function needsSession(path) {
   const target = String(path || '');
@@ -168,6 +181,29 @@ export function restoreSession(store, storage, now) {
   if (!data) return false;
   store.commit('login', { data });
   return true;
+}
+
+/**
+ * The password was chosen: the stored sign-in answer stops saying it was provisional.
+ *
+ * `restoreSession` rebuilds the store from `localStorage.authResponse` at boot, so a flag left
+ * there reopened the change panel on every reload after a change that had in fact been stored —
+ * and the guard would have refused `/main/*` on a token the API no longer throttles.
+ */
+export function markPasswordChosen(storage) {
+  const store = storageOf(storage);
+  if (!store) return;
+  try {
+    const raw = store.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    const user = parsed && parsed.data && parsed.data.cred && parsed.data.cred.user;
+    if (!user) return;
+    user.mustResetPassword = false;
+    store.setItem(SESSION_STORAGE_KEY, JSON.stringify(parsed));
+  } catch (e) {
+    /* unreadable or refused storage: the in-memory flag is what the guard reads */
+  }
 }
 
 /** The application a session was last on, or `null`. */

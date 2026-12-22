@@ -14,10 +14,12 @@ import {
   sessionToken,
   sessionExpiry,
   sessionIsLive,
+  sessionNeedsPassword,
   needsSession,
   signInLocation,
   storedSessionData,
   restoreSession,
+  markPasswordChosen,
   rememberedApp,
   rememberApp,
   hasApp,
@@ -128,6 +130,20 @@ describe('sessionIsLive', () => {
   it('reads the browser clock when none is given', () => {
     expect(sessionIsLive(at(Date.now() + 60000))).toBe(true)
     expect(sessionIsLive(at(Date.now() - 60000))).toBe(false)
+  })
+})
+
+describe('sessionNeedsPassword', () => {
+  it('reads the provisional flag the sign-in answer carries', () => {
+    expect(sessionNeedsPassword({ creds: { user: { mustResetPassword: true } } })).toBe(true)
+  })
+
+  it('answers no for an ordinary session and for a missing one', () => {
+    expect(sessionNeedsPassword({ creds: { user: { mustResetPassword: false } } })).toBe(false)
+    expect(sessionNeedsPassword({ creds: { user: {} } })).toBe(false)
+    expect(sessionNeedsPassword({ creds: {} })).toBe(false)
+    expect(sessionNeedsPassword({})).toBe(false)
+    expect(sessionNeedsPassword(null)).toBe(false)
   })
 })
 
@@ -261,6 +277,34 @@ describe('restoreSession', () => {
 
     expect(restoreSession(store, fakeStorage())).toBe(false);
     expect(commits).toHaveLength(0);
+  })
+})
+
+describe('markPasswordChosen', () => {
+  it('clears the provisional flag of the stored answer so a reload does not reopen the panel', () => {
+    const stored = JSON.parse(JSON.stringify(answer()))
+    stored.data.cred.user = { login: 'alice', mustResetPassword: true }
+    const storage = fakeStorage({ [SESSION_STORAGE_KEY]: JSON.stringify(stored) })
+
+    markPasswordChosen(storage)
+
+    const reread = JSON.parse(storage.values[SESSION_STORAGE_KEY])
+    expect(reread.data.cred.user.mustResetPassword).toBe(false)
+    expect(reread.data.cred.token).toBe('tok-1')
+  })
+
+  it('copes with an empty, unreadable or refused storage', () => {
+    expect(() => markPasswordChosen(fakeStorage())).not.toThrow()
+    expect(() => markPasswordChosen(fakeStorage({ [SESSION_STORAGE_KEY]: '{' }))).not.toThrow()
+    expect(() => markPasswordChosen(fakeStorage({ [SESSION_STORAGE_KEY]: '{"data":{}}' }))).not.toThrow()
+    expect(() => markPasswordChosen(null)).not.toThrow()
+    expect(() =>
+      markPasswordChosen({
+        getItem() {
+          throw new Error('refused')
+        },
+      })
+    ).not.toThrow()
   })
 })
 

@@ -158,6 +158,7 @@ import { getLocale, setLocale } from "../i18n-setup";
 import { privacyNotice } from "@/content/privacy";
 import LanguageSelect from "@/components/LanguageSelect";
 import { credentialsOverride } from "@/utils/devOverrides";
+import { markPasswordChosen, sessionNeedsPassword } from "@/utils/session";
 
 export default {
   components: { LanguageSelect },
@@ -187,10 +188,27 @@ export default {
     /* A session interrupted by `MUST_CHANGE_PASSWORD` arrives here with its token still in the
      * store, sent by `App.vue`: the API refuses everything but the change route, so the panel opens
      * directly, and it posts with that token — no second sign-in, and no need to retype the
-     * provisional password the administrator has just handed over. */
-    if (this.$store.state.forcePasswordChange) {
+     * provisional password the administrator has just handed over.
+     *
+     * The reloaded page arrives with the same session restored from `localStorage.authResponse`:
+     * `forcePasswordChange` lived only in memory, so the panel stayed shut and the console sent
+     * the caller to a screen that could not load. The flag on the restored user document says the
+     * password is still provisional, and the router guard leaves `/#/` on the sign-in screen for
+     * that session. */
+    if (this.$store.state.forcePasswordChange || sessionNeedsPassword(this.$store.state)) {
       this.$store.state.forcePasswordChange = false;
       this.forceChange = true;
+    }
+  },
+  watch: {
+    /* The session ended while the panel was open (the provisional token expired, or a logout ran
+     * in another tab): the form would post with a token that no longer exists, so the sign-in
+     * form takes over instead. */
+    "$store.state.creds.token": function(value) {
+      if (!value && this.forceChange) {
+        this.forceChange = false;
+        this.newPassword = { current: "", first: "", second: "", error: "" };
+      }
     }
   },
   methods: {
@@ -349,6 +367,13 @@ export default {
           this.forceChange = false;
           this.newPassword = { current: "", first: "", second: "", error: "" };
           this.form.password = "";
+          // The token is no longer throttled. The restored sign-in answer still carries
+          // `mustResetPassword: true`: left there, the next reload would reopen this panel and the
+          // guard would keep refusing the console.
+          if (this.$store.state.creds && this.$store.state.creds.user) {
+            this.$store.state.creds.user.mustResetPassword = false;
+          }
+          markPasswordChosen();
           this.$notify({
             title: this.$t("firstlogin.done_title"),
             message: this.$t("firstlogin.done"),
