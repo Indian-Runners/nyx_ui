@@ -52,12 +52,6 @@ async function screen(overrides = {}) {
   return mountView(Main, { stubs, at: '/main/rec-1' })
 }
 
-/** A date-picker stand-in: the shortcuts only emit on it. */
-function picker() {
-  const emitted = []
-  return { $emit: (event, payload) => emitted.push({ event, payload }), emitted }
-}
-
 describe('Main — les gestionnaires de periode', () => {
   let wrapper
 
@@ -162,24 +156,19 @@ describe('Main — les raccourcis du selecteur de dates', () => {
   it('propose les dix raccourcis documentes, tous traduits', () => {
     // 24 h, 7 days, previous month, current month, next month, 3 months, last year, today, current
     // week, current year
-    const shortcuts = wrapper.vm.rangePickerOptions.shortcuts
+    const shortcuts = wrapper.vm.rangeShortcuts
 
     expect(shortcuts).toHaveLength(10)
     for (const shortcut of shortcuts) {
       expect(shortcut.text).toBeTruthy()
-      expect(typeof shortcut.onClick).toBe('function')
+      expect(typeof shortcut.value).toBe('function')
     }
   })
 
   it('chaque raccourci pose une plage ordonnee', () => {
-    for (const shortcut of wrapper.vm.rangePickerOptions.shortcuts) {
-      const target = picker()
+    for (const shortcut of wrapper.vm.rangeShortcuts) {
+      const [start, end] = shortcut.value()
 
-      shortcut.onClick(target)
-
-      expect(target.emitted).toHaveLength(1)
-      const [event, [start, end]] = [target.emitted[0].event, target.emitted[0].payload]
-      expect(event).toBe('pick')
       expect(start).toBeInstanceOf(Date)
       expect(end).toBeInstanceOf(Date)
       expect(start.getTime()).toBeLessThanOrEqual(end.getTime())
@@ -188,12 +177,10 @@ describe('Main — les raccourcis du selecteur de dates', () => {
 
   it('les bornes des raccourcis fixes sont celles annoncees', () => {
     const [last24h, last7days, previousMonth, currentMonth, nextMonth, last3Months] =
-      wrapper.vm.rangePickerOptions.shortcuts
+      wrapper.vm.rangeShortcuts
 
     const span = (shortcut) => {
-      const target = picker()
-      shortcut.onClick(target)
-      const [start, end] = target.emitted[0].payload
+      const [start, end] = shortcut.value()
       return { days: Math.round((end - start) / 86400000), start, end }
     }
 
@@ -211,6 +198,28 @@ describe('Main — les raccourcis du selecteur de dates', () => {
     const next = span(nextMonth)
     expect(next.start.getDate()).toBe(1)
     expect(next.start.getMonth()).toBe((new Date().getMonth() + 1) % 12)
+  })
+
+  it('le selecteur absolu recoit des heures par defaut en Date, pas en chaines', async () => {
+    // Element Plus pose dayjs(defaultTime) : la chaine '00:00:00' y devient Invalid Date, le
+    // panneau affiche « Invalid Date » et le bouton OK reste desactive — impossible de valider une
+    // plage. Le selecteur doit aussi recevoir les raccourcis par la prop `shortcuts`.
+    wrapper?.unmount()
+    ;({ wrapper } = await screen({
+      store: {
+        activeApp: { ...store.state.activeApp, timeSelectorChecked: true, timeSelectorType: 'classic' },
+      },
+    }))
+
+    const picker = wrapper.findComponent({ name: 'ElDatePicker' })
+    expect(picker.exists()).toBe(true)
+    const defaultTime = picker.props('defaultTime')
+    expect(Array.isArray(defaultTime)).toBe(true)
+    for (const time of defaultTime) {
+      expect(time).toBeInstanceOf(Date)
+      expect(Number.isNaN(time.getTime())).toBe(false)
+    }
+    expect(picker.props('shortcuts')).toHaveLength(10)
   })
 })
 

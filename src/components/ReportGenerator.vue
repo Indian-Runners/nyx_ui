@@ -45,12 +45,12 @@
           <el-form-item :label="param.title" :label-width="formLabelWidth">
             <el-date-picker
               size="small"
-              :picker-options="rangePickerOptions"
+              :shortcuts="rangeShortcuts"
               v-model="param.value"
               type="daterange"
               :start-placeholder="$t('reportgenerator.start_date')"
               :end-placeholder="$t('reportgenerator.end_date')"
-              :default-time="['00:00:00', '23:59:59']"
+              :default-time="defaultTimeRange"
             ></el-date-picker>
           </el-form-item>
         </el-col>
@@ -197,26 +197,27 @@ export default {
     emailSubject: "",
     emailBody: "",
     formLabelWidth: "200px",
-    formLabelWidth2: "100px"
+    formLabelWidth2: "100px",
+    // Element Plus reads `default-time` as Date objects; the Element UI time strings parse to an
+    // Invalid Date and leave the range picker without a usable selection.
+    defaultTimeRange: [new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]
   }),
   computed: {
-    rangePickerOptions() {
+    rangeShortcuts() {
       // The five shortcuts only differ by their duration: the bounds are computed by
-      // `rangeShortcut`, testable without a simulated clock.
+      // `rangeShortcut`, testable without a simulated clock. Element Plus reads `value()`.
       const shortcut = (text, key) => ({
         text,
-        onClick: (picker) => picker.$emit("pick", rangeShortcut(key)),
+        value: () => rangeShortcut(key),
       });
 
-      return {
-        shortcuts: [
-          shortcut(this.$t("reportgenerator.last_day"), "1d"),
-          shortcut(this.$t("reportgenerator.last_week"), "7d"),
-          shortcut(this.$t("reportgenerator.last_month"), "30d"),
-          shortcut(this.$t("reportgenerator.last_3_months"), "90d"),
-          shortcut(this.$t("reportgenerator.today"), "today"),
-        ],
-      };
+      return [
+        shortcut(this.$t("reportgenerator.last_day"), "1d"),
+        shortcut(this.$t("reportgenerator.last_week"), "7d"),
+        shortcut(this.$t("reportgenerator.last_month"), "30d"),
+        shortcut(this.$t("reportgenerator.last_3_months"), "90d"),
+        shortcut(this.$t("reportgenerator.today"), "today"),
+      ];
     },
     recordin: function() {
       return this.record;

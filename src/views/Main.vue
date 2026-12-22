@@ -73,7 +73,7 @@
               >
 
                 <el-date-picker
-                  :picker-options="rangePickerOptions"
+                  :shortcuts="rangeShortcuts"
                   v-model="timerange"
                   v-on:change="timeRangeChanged"
                   size="small"
@@ -83,7 +83,7 @@
                   :end-placeholder="$t('reportgenerator.end_date')"
                   align="center"
                   :clearable="false"
-                  :default-time="['00:00:00', '23:59:59']"
+                  :default-time="defaultTimeRange"
                   :unlink-panels="true"
                 ></el-date-picker>&nbsp;&nbsp;
               </div>
@@ -250,8 +250,9 @@ export default {
     relativeTimeType: "h",
     relativeTimeValue: 4,
 
-    rangePickerOptions: {
-    }
+    // Element Plus reads `default-time` as Date objects: the `['00:00:00', '23:59:59']` strings
+    // inherited from Element UI parse to an Invalid Date and disable the confirm button.
+    defaultTimeRange: [new Date(2000, 0, 1, 0, 0, 0), new Date(2000, 0, 1, 23, 59, 59)]
   }),
   computed: {
     styleContainerComputed: function() {
@@ -271,6 +272,43 @@ export default {
     },
     apiurl() {
       return this.$store.getters.apiurl;
+    },
+    // The ten shortcuts of the date picker, in the shape Element Plus reads: `value` returns the
+    // `[start, end]` bounds it turns into a selection (Element UI's `onClick(picker)` with
+    // `picker.$emit('pick', …)` never ran here, so the sidebar was empty).
+    rangeShortcuts() {
+      const lastDays = (days) => () => [
+        new Date(Date.now() - days * 24 * 3600 * 1000),
+        new Date(),
+      ];
+      const month = (offset) => () => [
+        moment().add(offset, "months").startOf("month").toDate(),
+        moment().add(offset, "months").endOf("month").toDate(),
+      ];
+      return [
+        { text: this.$t("datepicker.last_24_hours"), value: lastDays(1) },
+        { text: this.$t("datepicker.last_7_days"), value: lastDays(7) },
+        { text: this.$t("datepicker.previous_month"), value: month(-1) },
+        { text: this.$t("datepicker.current_month"), value: month(0) },
+        { text: this.$t("datepicker.next_month"), value: month(1) },
+        { text: this.$t("datepicker.last_3_months"), value: lastDays(90) },
+        { text: this.$t("datepicker.last_year"), value: lastDays(365) },
+        {
+          text: this.$t("datepicker.today"),
+          value: () => [
+            moment().startOf("day").toDate(),
+            moment().startOf("day").add(1, "d").toDate(),
+          ],
+        },
+        {
+          text: this.$t("datepicker.current_week"),
+          value: () => [moment().startOf("week").toDate(), moment().endOf("week").toDate()],
+        },
+        {
+          text: this.$t("datepicker.current_year"),
+          value: () => [moment().startOf("year").toDate(), moment().endOf("year").toDate()],
+        },
+      ];
     },
     menus() {
       return this.$store.getters.menus;
@@ -434,115 +472,6 @@ export default {
   },
   created: async function() {
 
-    this.rangePickerOptions= {
-      shortcuts: [
-        {
-          text: this.$t("datepicker.last_24_hours"),
-          onClick(picker) {
-            const end = new Date();
-            const start = new Date();
-            start.setTime(start.getTime() - 3600 * 1000 * 24 * 1);
-            picker.$emit("pick", [start, end]);
-          }
-        },
-        {
-          text: this.$t("datepicker.last_7_days"),
-          onClick(picker) {
-            const end = new Date();
-            const start = new Date();
-            start.setTime(start.getTime() - 3600 * 1000 * 24 * 7);
-            picker.$emit("pick", [start, end]);
-          }
-        },
-        {
-          text: this.$t("datepicker.previous_month"),
-          onClick(picker) {
-            const start = new Date();
-            var dateFrom = moment(start)
-              .subtract(1, "months")
-              .startOf("month")
-              .toDate();
-            var dateTo = moment(start)
-              .subtract(1, "months")
-              .endOf("month")
-              .toDate();
-            picker.$emit("pick", [dateFrom, dateTo]);
-          }
-        },
-        {
-          text: this.$t("datepicker.current_month"),
-          onClick(picker) {
-            const start = new moment().startOf("month").toDate();
-            const end = new moment().endOf("month").toDate();
-            picker.$emit("pick", [start, end]);
-          }
-        },
-        {
-          text: this.$t("datepicker.next_month"),
-          onClick(picker) {
-            const start = new Date();
-            var dateFrom = moment(start)
-              .add(1, "months")
-              .startOf("month")
-              .toDate();
-            var dateTo = moment(start)
-              .add(1, "months")
-              .endOf("month")
-              .toDate();
-            picker.$emit("pick", [dateFrom, dateTo]);
-          }
-        },
-        {
-          text: this.$t("datepicker.last_3_months"),
-          onClick(picker) {
-            const end = new Date();
-            const start = new Date();
-            start.setTime(start.getTime() - 3600 * 1000 * 24 * 90);
-            picker.$emit("pick", [start, end]);
-          }
-        },
-        {
-          text: this.$t("datepicker.last_year"),
-          onClick(picker) {
-            const end = new Date();
-            const start = new Date();
-            start.setTime(start.getTime() - 3600 * 1000 * 24 * 365);
-            picker.$emit("pick", [start, end]);
-          }
-        },
-        {
-          text: this.$t("datepicker.today"),
-          onClick(picker) {
-            const end = moment()
-              .startOf("day")
-              .add(1, "d")
-              .toDate();
-            const start = moment()
-              .startOf("day")
-              .toDate();
-
-            picker.$emit("pick", [start, end]);
-          }
-        },
-        {
-          text: this.$t("datepicker.current_week"),
-          onClick(picker) {
-            const start = new moment().startOf("week").toDate();
-            const end = new moment().endOf("week").toDate();
-            picker.$emit("pick", [start, end]);
-          }
-        },
-        {
-          
-          text: this.$t("datepicker.current_year"),
-          onClick(picker) {
-            const start = new moment().startOf("year").toDate();
-            const end = new moment().endOf("year").toDate();
-            picker.$emit("pick", [start, end]);
-          }
-        }
-      ]
-    }
 
     if (this.$store.getters.currentSubCategory == undefined && localStorage.authResponse) {
         var path = this.$route.path
