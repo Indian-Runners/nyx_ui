@@ -1,18 +1,16 @@
 /**
- * The URL of a Kibana dashboard, as an application's configuration screen writes it into
- * `config.url`.
+ * The short URL of a Kibana dashboard, as an application's configuration screen writes it into
+ * `config.shorturl`.
  *
- * Kibana 9 no longer reads the panel list from the URL. The old Kibana 6/7 form
- * (`/app/kibana#/dashboard/<id>?_a=(...,panels:!(...))`) makes every panel fail with
- * "missing argument: [esaggs] > [indexPatternLoad]" — the panels come from the dashboard
- * saved object, the URL only carries the period/refresh (`_g`) and the query/filters (`_a`).
+ * Kibana 9 no longer reads the panel list from the URL, and the console only uses the short
+ * URL: it carries the period and the refresh (`_g`) and nothing else. The search bar, the query
+ * filters and the hidden query used to be injected into `_a=(query:…)` of a long URL; they are
+ * gone, so there is no query in the URL any more.
  *
  * The path is a pure function: it is given the dashboard object (the one Kibana returns) and
  * what the form chose, it returns the path. `ConfigDetails` keeps the assignment to
  * `curConfig` and the view refresh.
  */
-
-import rison from "rison";
 
 /** The default period of a dashboard, when the form has not chosen one yet. */
 export const DEFAULT_KIBANA_TIME = "from:now-7d,mode:quick,to:now";
@@ -40,18 +38,6 @@ export function kibanaDashboardPath({
 
   let path = "/view/" + dash.id;
   path += "?embed=true&_g=(" + strRefresh + ",time:(" + resolvedTime + "))";
-
-  // `_a` only carries what the saved object does not store: the filters and the search query.
-  let query = { language: "lucene", query: "*" };
-  const meta = dash.attributes.kibanaSavedObjectMeta;
-  if (meta != undefined && meta.searchSourceJSON != undefined) {
-    const searchSource = JSON.parse(meta.searchSourceJSON);
-    if (searchSource.query != undefined) {
-      query = searchSource.query;
-    }
-  }
-
-  path += "&_a=" + rison.encode({ filters: [], query });
 
   return { path, kibanaTime: resolvedTime };
 }

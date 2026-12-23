@@ -1,10 +1,8 @@
 /**
- * The URL of a Kibana dashboard (`utils/kibanaUrl.js`).
+ * The short URL of a Kibana dashboard (`utils/kibanaUrl.js`).
  *
- * Kibana 9 loads the dashboard from its saved object: the URL must not carry the panel list
- * (`_a=(...,panels:!(...))`, the Kibana 6/7 format, made every panel fail with "missing
- * argument: [esaggs] > [indexPatternLoad]"). Only the period (`_g`) and the query/filters
- * (`_a`) are written.
+ * Kibana 9 loads the dashboard from its saved object and the console only uses the short URL:
+ * it carries the period and the refresh (`_g`), no panel list and no `_a` query.
  */
 
 import { describe, it, expect } from 'vitest'
@@ -74,16 +72,8 @@ describe('kibanaDashboardPath — chemin et etat', () => {
     expect(path).not.toContain('description')
     expect(path).not.toContain('title:Test')
   })
-})
 
-describe('kibanaDashboardPath — recherche', () => {
-  it('met la recherche libre par defaut', () => {
-    expect(kibanaDashboardPath({ dash: dash() }).path).toContain(
-      "query:(language:lucene,query:'*')"
-    )
-  })
-
-  it('reprend la recherche du tableau de bord quand il en a une', () => {
+  it('ne porte plus de requete `_a` : la short URL s\'arrete a `_g`', () => {
     const { path } = kibanaDashboardPath({
       dash: dash({
         kibanaSavedObjectMeta: {
@@ -92,13 +82,9 @@ describe('kibanaDashboardPath — recherche', () => {
       }),
     })
 
-    expect(path).toContain("query:(language:lucene,query:'status:open')")
-  })
-
-  it('garde les filtres vides dans `_a`', () => {
-    const { path } = kibanaDashboardPath({ dash: dash() })
-
-    expect(path.endsWith("&_a=(filters:!(),query:(language:lucene,query:'*'))")).toBe(true)
+    expect(path).not.toContain('&_a=')
+    expect(path).not.toContain('status:open')
+    expect(path).toMatch(/\)$/)
   })
 })
 

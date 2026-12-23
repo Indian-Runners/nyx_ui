@@ -1,14 +1,5 @@
 <template>
   <div>
-    <el-row v-if="config.queryFilterChecked">
-      <QueryFilter :config="config" v-on:queryfilterchanged="queryfilterchanged"></QueryFilter>
-    </el-row>
-    <!-- <h1>USE:{{ JSON.stringify(config.config.useShortUrl) }}>>>> {{ computedurl }}</h1> -->
-
-    <el-row v-if="config.queryBarChecked">
-      <QueryBar @querychanged="queryBarChanged" @downloadasked="downloadAsked" :config="config"></QueryBar>
-    </el-row>
-   
     <div v-if="urlTooLong()">
 
         <el-row>
@@ -56,21 +47,13 @@
 
 <script>
 /* eslint-disable */
-import _ from "lodash";
-import axios from "axios";
 import moment from "moment";
 
 export default {
   name: "Kibana",
   data: () => ({
-    url: "",
-    finalquery: "",
     computedurl: "",
     ready: false,
-    queryField: "",
-    queryfilter: "",
-    timerange: "",
-    specificTime: null,
     browsersData: [
       {
         name: 'Chrome',
@@ -99,9 +82,6 @@ export default {
     ],
   }),
   watch: {
-    queryField: function() {
-      this.queryChanged();
-    },
     configin: function() {
       this.createUrl();
     }
@@ -123,13 +103,6 @@ export default {
       if (this.$store.getters.currentSubCategory.apps.length > 1) {
         headerheight += 50;
       }
-      if (
-        this.config.queryFilterChecked ||
-        this.config.downloadChecked ||
-        this.config.queryBarChecked
-      ) {
-        headerheight += 50;
-      }
       //headerheight += 66; // TEMP
       return (
         this.$store.getters.containerSize.height - 64 - headerheight + "px"
@@ -146,13 +119,6 @@ export default {
     iFrameContainerComputed: function() {
       var headerheight = 0;
       if (this.$store.getters.currentSubCategory.apps.length > 1) {
-        headerheight += 50;
-      }
-      if (
-        this.config.queryFilterChecked ||
-        this.config.downloadChecked ||
-        this.config.queryBarChecked
-      ) {
         headerheight += 50;
       }
 
@@ -196,10 +162,6 @@ export default {
   },
   methods: {
     urlTooLong: function() {
-      // console.log('urlTooLong')      
-      // console.log(this.computedurl.length)      
-      // console.log(this.$browserDetect)      
-
       if((this.$browserDetect.isEdge || this.$browserDetect.isIE) && this.computedurl.length > 2046)
         return true
       if(this.$browserDetect.isChrome && this.computedurl.length > 32778)
@@ -207,264 +169,106 @@ export default {
       if(this.$browserDetect.isChromeIOS > 8192)
         return true
 
-      return false
+      return false;
     },
-    queryfilterchanged: function(query) {
-      this.queryfilter = query;
-      this.createUrl();
-    },
-    downloadAsked: function(format) {
-      this.handleCommand(format);
-    },
-    handleCommand: function(output) {
-      this.$notify({
-        title: this.$t("ui.msg_sent_server"), //"Data loaded",
-        message: this.$t("ui.waiting_response"),
-        type: "success",
-        position: "bottom-right",
-        duration: 3000
-      });
-
-      var url =
-        this.$store.getters.apiurl +
-        "kibana_load" +
-        "?token=" +
-        this.$store.getters.creds.token +
-        "&output=" +
-        output;
-
-      axios.post(url, { export: output }).then(response => {
-        console.log("LOAD DATA RES...Download =>" + output);
-
-        this.ready = true;
-
-        if (response.data.error == "") {
-          if (response.data.type == "mail") {
-            this.$notify({
-              title: this.$t("ui.data_sent_mail"),
-              message:
-                "Records : " +
-                response.data.total +
-                " (" +
-                response.data.took +
-                " ms)",
-              type: "success",
-              position: "bottom-right",
-              duration: 4000
-            });
-            return;
-          } else {
-            window.open(response.data.url, "_blank");
-            this.$notify({
-              title: this.$t("notifications.data_loaded"), //"Data loaded",
-              message:
-                this.$t("notifications.records") +
-                ": " +
-                response.data.records +
-                " (" +
-                response.data.timespan +
-                " ms)",
-              type: "success",
-              position: "bottom-right",
-              duration: 3000
-            });
-            return;
-          }
-        }
-      });
-    },
-    queryBarChanged:function(q)
-    {
-      console.log("********************************queryBarChanged");
-      this.queryField = q;
-      
-      this.createUrl();
-    }
-    ,
-    queryChanged: _.debounce(function() {
-      console.log("DEBOUNCED:" + this.queryField);
-      this.createUrl();
-    }, 1500),
     createUrl: function() {
-      if (this.ready) {
-        console.log("UPDATE QUERY...");
-        var cururl = this.config.config.url;
-        if (this.config.config.useShortUrl) {
-          cururl = this.config.config.shorturl;
-          
-        }
-        // No period chosen (screen opened directly, before the time bar): the getters are at `null`
-        // and `timeRange[0]` threw a TypeError on mount. The URL is then left as it is: Kibana
-        // will apply its own period.
-        var selectedRange =
-          {
-            day: this.$store.getters.timeRangeDay,
-            week: this.$store.getters.timeRangeWeek,
-            month: this.$store.getters.timeRangeMonth,
-            year: this.$store.getters.timeRangeYear,
-          }[this.config.timeSelectorType] || this.$store.getters.timeRange;
+      if (!this.ready) return;
 
-        if (selectedRange == null) return;
+      // Short URL only: the long URL its `_a=(query:…)` carried, the search bar and the query
+      // filters have been removed from the Kibana screens.
+      var cururl = this.config.config.shorturl;
+      if (!cururl) return;
 
-        var startTimeAsUtc = moment(this.$store.getters.timeRange[0]).utc();
-        var endTimeAsUtc = moment(this.$store.getters.timeRange[1]).utc();
+      // No period chosen (screen opened directly, before the time bar): the getters are at `null`
+      // and `timeRange[0]` threw a TypeError on mount. The URL is then left as it is: Kibana
+      // will apply its own period.
+      var selectedRange =
+        {
+          day: this.$store.getters.timeRangeDay,
+          week: this.$store.getters.timeRangeWeek,
+          month: this.$store.getters.timeRangeMonth,
+          year: this.$store.getters.timeRangeYear,
+        }[this.config.timeSelectorType] || this.$store.getters.timeRange;
 
-        var timestring =
-          "time:(from:'" +
-          startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-          "Z',mode:absolute,to:'" +
-          endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-          "Z')";
+      if (selectedRange == null) return;
 
-        switch (this.config.timeSelectorType) {
-          case "day":
-            var startTimeAsUtc = moment(
-              this.$store.getters.timeRangeDay[0]
-            ).utc();
-            var endTimeAsUtc = moment(
-              this.$store.getters.timeRangeDay[1]
-            ).utc();
+      var startTimeAsUtc = moment(this.$store.getters.timeRange[0]).utc();
+      var endTimeAsUtc = moment(this.$store.getters.timeRange[1]).utc();
 
-            timestring =
-              "time:(from:'" +
-              startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z',mode:absolute,to:'" +
-              endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z')";
-            break;
-          case "week":
-            var startTimeAsUtc = moment(
-              this.$store.getters.timeRangeWeek[0]
-            ).utc();
-            var endTimeAsUtc = moment(
-              this.$store.getters.timeRangeWeek[1]
-            ).utc();
+      var timestring =
+        "time:(from:'" +
+        startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+        "Z',mode:absolute,to:'" +
+        endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+        "Z')";
 
-            timestring =
-              "time:(from:'" +
-              startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z',mode:absolute,to:'" +
-              endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z')";
-            break;
-          case "month":
-            var startTimeAsUtc = moment(
-              this.$store.getters.timeRangeMonth[0]
-            ).utc();
-            var endTimeAsUtc = moment(
-              this.$store.getters.timeRangeMonth[1]
-            ).utc();
+      switch (this.config.timeSelectorType) {
+        case "day":
+          var startTimeAsUtc = moment(
+            this.$store.getters.timeRangeDay[0]
+          ).utc();
+          var endTimeAsUtc = moment(
+            this.$store.getters.timeRangeDay[1]
+          ).utc();
 
-            timestring =
-              "time:(from:'" +
-              startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z',mode:absolute,to:'" +
-              endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z')";
-            break;
-          case "year":
-            var startTimeAsUtc = moment(
-              this.$store.getters.timeRangeYear[0]
-            ).utc();
-            var endTimeAsUtc = moment(
-              this.$store.getters.timeRangeYear[1]
-            ).utc();
+          timestring =
+            "time:(from:'" +
+            startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z',mode:absolute,to:'" +
+            endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z')";
+          break;
+        case "week":
+          var startTimeAsUtc = moment(
+            this.$store.getters.timeRangeWeek[0]
+          ).utc();
+          var endTimeAsUtc = moment(
+            this.$store.getters.timeRangeWeek[1]
+          ).utc();
 
-            timestring =
-              "time:(from:'" +
-              startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z',mode:absolute,to:'" +
-              endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
-              "Z')";
-            break;
-        }
-        this.timerange = timestring;
+          timestring =
+            "time:(from:'" +
+            startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z',mode:absolute,to:'" +
+            endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z')";
+          break;
+        case "month":
+          var startTimeAsUtc = moment(
+            this.$store.getters.timeRangeMonth[0]
+          ).utc();
+          var endTimeAsUtc = moment(
+            this.$store.getters.timeRangeMonth[1]
+          ).utc();
 
-        this.specificTime = undefined;
+          timestring =
+            "time:(from:'" +
+            startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z',mode:absolute,to:'" +
+            endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z')";
+          break;
+        case "year":
+          var startTimeAsUtc = moment(
+            this.$store.getters.timeRangeYear[0]
+          ).utc();
+          var endTimeAsUtc = moment(
+            this.$store.getters.timeRangeYear[1]
+          ).utc();
 
-        if (
-          this.config.config.specificTimeField != undefined &&
-          this.config.config.specificTimeField != ""
-        ) {
-          var t = moment(this.$store.getters.timeRangeMonth[0]).format(
-            this.config.config.specificTimeFormat
-          );
-          this.specificTime =
-            this.config.config.specificTimeField + ":" + '"' + t + '"';
-          console.log(t);
-          console.log(timestring);
-        }
-
-        //alert("====>"+timestring);
-        
-        if (this.config.timeSelectorChecked && timestring != null)
-          cururl = cururl.replace(/time:\([^\)]*\)/g, timestring);
-        //alert("CURURL2:" + cururl);
-        if (this.config.config.useShortUrl)
-          this.computedurl = cururl;
-        else
-          this.computedurl = this.updateQuery(cururl);
-        //alert("CURURL3:" + this.computedurl);
-      }
-    },
-    updateQuery(url) {
-      var curquery = "";
-      if (this.config.queryBarChecked && this.queryField != "") {
-        curquery = this.queryField;
-      } else curquery = "*";
-
-      if (
-        this.config.config.hiddenQuery != undefined &&
-        this.config.config.hiddenQuery != ""
-      ) {
-        if(this.config.config.hiddenQuery.includes("{{id}}")){
-          this.config.config.hiddenQuery = this.config.config.hiddenQuery.replace(/{{id}}/g, this.$store.getters.creds.user.id)
-        }
-        if(this.config.config.hiddenQuery.includes("{{login}}")){
-          this.config.config.hiddenQuery = this.config.config.hiddenQuery.replace(/{{login}}/g, this.$store.getters.creds.user.login)
-        }
-        if (curquery == "") curquery = this.config.config.hiddenQuery;
-        else
-          curquery =
-            "(" + this.config.config.hiddenQuery + ") AND (" + curquery + ")";
+          timestring =
+            "time:(from:'" +
+            startTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z',mode:absolute,to:'" +
+            endTimeAsUtc.format("YYYY-MM-DDTHH:mm:ss.SSS") +
+            "Z')";
+          break;
       }
 
-      var fullurl = url;
+      if (this.config.timeSelectorChecked && timestring != null)
+        cururl = cururl.replace(/time:\([^\)]*\)/g, timestring);
 
-      const myregex = /(query:'[^']*')/g;
-      var match = myregex.exec(fullurl);
-
-      // A dashboard whose URL carries no `query:'...'` (short URL, or an empty `_a`): `match[0]`
-      // threw a TypeError. There is then nothing to replace.
-      if (match == null) return fullurl;
-
-      var queryextract = match[0].replace("query:'", "").replace("'", "");
-      var replacement = "";
-      if (queryextract == "" || queryextract == "*") {
-        replacement = curquery;
-      } else {
-        replacement = "(" + queryextract + ") AND (" + curquery + ")";
-      }
-      if (this.queryfilter != "" && this.config.queryFilterChecked) {
-        if (replacement == "*" || replacement == "")
-          replacement = this.queryfilter;
-        else replacement = "(" + replacement + ") AND " + this.queryfilter;
-      }
-
-      if (this.specificTime != undefined) {
-        if (replacement == "*" || replacement == "")
-          replacement = this.specificTime;
-        else replacement = "(" + replacement + ") AND " + this.specificTime;
-      }
-
-      this.finalquery = replacement;
-      console.log("FINAL QUERY:" + this.finalquery);
-      replacement = "query:'" + replacement + "'";
-
-      var result = fullurl.replace(myregex, replacement);
-      
-      //console.log(result);
-      return result;
+      this.computedurl = cururl;
     },
     injectStyleIframe: function() {
       var iframe = document.getElementById("kibana-iframe");
@@ -500,11 +304,6 @@ export default {
       
     this.ready = true;
     this.createUrl();
-
-    // if (this.directLoad) {
-    //   this.ready = true;
-    //   this.createUrl();
-    // }
   },
   mounted: function() {
     console.log("===============  REGISTERING KIBANA:");
@@ -512,21 +311,6 @@ export default {
       console.log("GLOBALBUS/KIBANATIMERANGE/");
       this.createUrl();
     });
-    // this.$globalbus.$on("kibanaactivated", payLoad => {
-    //   console.log("GLOBALBUS/KIBANAACTIVATED/");
-    //   if (payLoad.title == this.config.title && !this.ready) {
-    //     this.ready = true;
-    //   }
-
-    //   setTimeout(
-    //     function() {
-    //       this.injectStyleIframe();
-    //     }.bind(this),
-    //     1500
-    //   );
-
-    //   this.createUrl();
-    // });
   },
   beforeUnmount: function() {
     console.log("===============  UNREGISTERING KIBANA:");
@@ -541,4 +325,3 @@ export default {
   font-weight: bolder;
 }
 </style>
-
