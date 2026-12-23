@@ -848,7 +848,7 @@
           label="Query-Filter"
           key="queryfilter"
           name="queryfilter"
-          v-if="((curConfig.type === 'kibana')||(curConfig.type === 'generic-table')) && (curConfig.queryFilterChecked) && (!curConfig.config.useShortUrl)"
+          v-if="(curConfig.type === 'generic-table') && (curConfig.queryFilterChecked)"
         >
           <el-card>
             <div>
@@ -1195,17 +1195,11 @@ export default {
         }
       }
 
-      var space = "";
-      if (this.selectedDash.space != "default") {
-        space = "s/" + this.selectedDash.space; //.toLowerCase();
-      }
-
-      this.curConfig.config.url =
-        "." +
-        this.$store.getters.kibanaurl.replace("kibana", "kibananyx") +
-        space +
-        "/app/dashboards#" +
-        this.computeKibanaUrlFromSelectedDash();
+      this.curConfig.config.shorturl = kibanaAppUrl({
+        dash: this.selectedDash,
+        baseUrl: this.$store.getters.kibanaurl,
+        dashboardPath: this.computeKibanaUrlFromSelectedDash(),
+      });
 
       // Going through `null` dated from Vue 2, where it forced the reactivity of nested fields.
       // Here `curConfig` is a computed whose setter commits to the store: rendering the component
@@ -1261,7 +1255,7 @@ export default {
       // fell over on `curConfig.type`.
       this.curConfig = JSON.parse(JSON.stringify(this.curConfig));
 
-      console.log(this.curConfig.config.url)
+      console.log(this.curConfig.config.shorturl)
     },
     timeSelectorTypeChange() {
       if (this.curConfig.timeSelectorType != null)
@@ -1279,7 +1273,7 @@ export default {
     },
     computeUrlFromKibana() {
       if (this.selectedDash != null) {
-        this.curConfig.config.url = kibanaAppUrl({
+        this.curConfig.config.shorturl = kibanaAppUrl({
           dash: this.selectedDash,
           baseUrl: this.$store.getters.kibanaurl,
           dashboardPath: this.computeKibanaUrlFromSelectedDash(),
@@ -1336,7 +1330,7 @@ export default {
       // fell over on `curConfig.type`.
       this.curConfig = JSON.parse(JSON.stringify(this.curConfig));
 
-      console.log(this.curConfig.config.url)
+      console.log(this.curConfig.config.shorturl)
     },
     timeSelectorTypeChange() {
       if (this.curConfig.timeSelectorType != null)
@@ -1355,16 +1349,11 @@ export default {
     computeUrlFromKibana() {
       console.log('computeUrlFromKibana')
       if (this.selectedDash != null) {
-        var space = "";
-        if (this.selectedDash.space != "default") {
-          space = "s/" + this.selectedDash.space; //.toLowerCase();
-        }
-        this.curConfig.config.url =
-          "." +
-          this.$store.getters.kibanaurl.replace("kibana", "kibananyx") +
-          space +
-          "/app/dashboards#" +
-          this.computeKibanaUrlFromSelectedDash();
+        this.curConfig.config.shorturl = kibanaAppUrl({
+          dash: this.selectedDash,
+          baseUrl: this.$store.getters.kibanaurl,
+          dashboardPath: this.computeKibanaUrlFromSelectedDash(),
+        });
       }
     },
     saveRecord() {

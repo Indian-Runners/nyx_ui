@@ -4,26 +4,6 @@
       <!-- <h1>{{fieldList}}</h1> -->
       <el-form>
         <el-row>
-          <el-col :span="8">
-            <el-form-item :label="$t('cfg.use_short_url')" :label-width="formLabelWidth">
-              <el-switch size="small" v-model="currentConfig.config.useShortUrl" autocomplete="off"></el-switch>
-            </el-form-item>
-          </el-col>
-          
-          <el-col :span="8">
-            <el-form-item :label="$t('cfg.hidden_query')" :label-width="formLabelWidth">
-              <el-input :disabled="currentConfig.config.useShortUrl" size="small" v-model="currentConfig.config.hiddenQuery" autocomplete="off"></el-input>
-            </el-form-item>
-          </el-col>
-
-          <el-col :span="8">
-            <el-form-item :label="$t('cfg.filter_column')" :label-width="formLabelWidth">
-              <el-input :disabled="currentConfig.config.useShortUrl" size="small" v-model="currentConfig.config.filtercolumn" autocomplete="off"></el-input>
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-row>
           <el-col :span="8" style="text-align: left;">
             <el-form-item :label="$t('cfg.dashboard')" :label-width="formLabelWidth">
               <el-select
@@ -72,43 +52,12 @@
         </el-row>
         </el-form>
         <el-form>
-          <!-- Aperçu de la barre de recherche des kibanas hors short URL, telle qu'elle apparaît
-               au-dessus du tableau de bord : plus lisible que des interrupteurs isolés. Elle ne
-               s'affiche que si « Query Bar » est coché, comme dans l'application. -->
-          <div
-            v-if="!currentConfig.config.useShortUrl && currentConfig.queryBarChecked"
-            class="kibana-query-bar-preview"
-          >
-            <QueryBar :config="currentConfig"></QueryBar>
-          </div>
-
+          <!-- Short URL only: the search bar, query filter, hidden query and filter column all
+               needed the long URL's `_a=(query:…)`; they are gone. -->
           <el-row style="text-align: left;">
             <el-col :span="8">
               <el-form-item label :label-width="formLabelWidth">
                 <div class="kibana-option-stack">
-                  <el-switch
-                    :disabled="currentConfig.config.useShortUrl"
-                    v-model="currentConfig.queryBarChecked"
-                    :active-text="$t('cfg.query_bar')"
-                    @change="query_bar_changed"
-                  ></el-switch>
-                  <el-switch
-                    :disabled="currentConfig.config.useShortUrl"
-                    v-model="currentConfig.downloadChecked"
-                    :active-text="$t('generic.download')"
-                  ></el-switch>
-                </div>
-              </el-form-item>
-            </el-col>
-            <el-col :span="8">
-              <el-form-item label :label-width="formLabelWidth">
-                <div class="kibana-option-stack">
-                  <el-switch
-                    :disabled="currentConfig.config.useShortUrl"
-                    v-model="currentConfig.queryFilterChecked"
-                    :active-text="$t('cfg.query_filter')"
-                    @change="query_filter_changed"
-                  ></el-switch>
                   <el-switch
                     v-model="currentConfig.timeSelectorChecked"
                     :active-text="$t('cfg.time_selector')"
@@ -133,11 +82,6 @@
             <el-col :span="8">
               <el-form-item label :label-width="formLabelWidth">
                 <div class="kibana-option-stack">
-                  <el-switch
-                    :disabled="currentConfig.config.useShortUrl"
-                    v-model="currentConfig.hideFilter"
-                    :active-text="$t('cfg.hide_filter')"
-                  ></el-switch>
                   <el-switch
                     v-model="currentConfig.timeRefresh"
                     @change="timeRefreshSwitchChange"
@@ -167,6 +111,16 @@
                 </div>
               </el-form-item>
             </el-col>
+            <el-col :span="8">
+              <el-form-item label :label-width="formLabelWidth">
+                <div class="kibana-option-stack">
+                  <el-switch
+                    v-model="currentConfig.hideFilter"
+                    :active-text="$t('cfg.hide_filter')"
+                  ></el-switch>
+                </div>
+              </el-form-item>
+            </el-col>
           </el-row>
       </el-form>
       <div></div>
@@ -176,12 +130,10 @@
 <script>
 import axios from "axios";
 import { kibanaAppUrl, kibanaDashboardPath } from "@/utils/kibanaUrl";
-import QueryBar from "@/components/QueryBar.vue";
 // import _ from "lodash";
 
 export default {
   field: "KibanaEditor",
-  components: { QueryBar },
   data() {
     return (
       window.__FORM__ || {
@@ -211,16 +163,6 @@ export default {
     this.prepareData();
   },
   methods: {
-    query_filter_changed:function() {
-        if(this.currentConfig.queryFilterChecked)
-          this.currentConfig.queryBarChecked=false;
-
-    },
-    query_bar_changed:function() {
-        if(this.currentConfig.queryBarChecked)
-          this.currentConfig.queryFilterChecked=false;
-
-    },
     timeSelectorTypeChange() {
       if (this.currentConfig.timeSelectorType != null)
         this.currentConfig.timeSelectorChecked = true;
@@ -244,10 +186,9 @@ export default {
     },
     // The handlers used to read and reassign `this.curConfig`, which this component has never
     // declared (the prop is `currentConfig`): every switch threw `Cannot read properties of
-    // undefined (reading 'queryBarChecked')` as soon as it was ticked. The clone-and-reassign was
-    // an Element UI 2 trick to force a re-render; in Vue 3 the mutations are reactive, and
-    // reassigning a prop does nothing. `$forceUpdate` keeps the original intent without touching
-    // the prop.
+    // undefined` as soon as it was ticked. The clone-and-reassign was an Element UI 2 trick to
+    // force a re-render; in Vue 3 the mutations are reactive, and reassigning a prop does
+    // nothing. `$forceUpdate` keeps the original intent without touching the prop.
     refreshConfig() {
       this.$forceUpdate();
     },
@@ -256,9 +197,10 @@ export default {
     },
     openInKibana() {
       window.open(
-        this.currentConfig.config.url
+        this.currentConfig.config.shorturl
           .replace("kibananyx", "kibana")
-          .replace("embed=true", "")
+          .replace("?embed=true&", "?")
+          .replace("?embed=true", "")
       );
     },
     kibanaTimeChange() {
@@ -279,7 +221,7 @@ export default {
     },
     computeUrlFromKibana() {
       if (this.selectedDash != null) {
-        this.currentConfig.config.url = kibanaAppUrl({
+        this.currentConfig.config.shorturl = kibanaAppUrl({
           dash: this.selectedDash,
           baseUrl: this.$store.getters.kibanaurl,
           dashboardPath: this.computeKibanaUrlFromSelectedDash(),
@@ -294,7 +236,7 @@ export default {
       }
       if (this.selectedDash == null) return;
 
-      this.currentConfig.config.url = kibanaAppUrl({
+      this.currentConfig.config.shorturl = kibanaAppUrl({
         dash: this.selectedDash,
         baseUrl: this.$store.getters.kibanaurl,
         dashboardPath: this.computeKibanaUrlFromSelectedDash(),
@@ -506,12 +448,5 @@ export default {
 
 #kibana-editor .kibana-option-stack .kibana-option-select {
   width: 100%;
-}
-
-/* Preview of the search bar shown above a Kibana dashboard (non-short URL): it only shows the
-   result of the switches, it must not catch the clicks. */
-#kibana-editor .kibana-query-bar-preview {
-  margin-bottom: 12px;
-  pointer-events: none;
 }
 </style>

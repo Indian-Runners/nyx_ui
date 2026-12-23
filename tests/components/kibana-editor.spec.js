@@ -2,13 +2,11 @@
 /**
  * `KibanaEditor` — l'écran de configuration d'une application Kibana.
  *
- * Les options (Query Bar, Download, Query Filter, Time Selector, Hide Filter, Time Refresh) étaient
- * posées dans des `el-row` à l'intérieur d'un `el-form-item__content` : Element Plus rend ce
- * conteneur flex, donc les `el-row` s'alignaient horizontalement au lieu de s'empiler, et le
- * `:gutter="24"` décalait la rangée de 12 px par rapport aux champs au-dessus.
- *
- * Pour un Kibana hors short URL, la barre de recherche (`QueryBar`) est affichée en aperçu à la
- * place de la rangée d'interrupteurs isolés.
+ * La console n'utilise plus que la short URL : l'interrupteur « Use Short Url », la requête
+ * cachée, la colonne de filtre, la barre de recherche, le filtre de requête et le téléchargement
+ * (qui vivaient tous dans l'URL longue `_a=(query:…)`) ont été retirés de l'éditeur. Restent le
+ * tableau de bord, l'ouverture dans Kibana, la période, le sélecteur de temps, le
+ * rafraîchissement et le masquage de la barre de filtres.
  */
 
 import { describe, it, expect, afterEach, vi } from 'vitest'
@@ -21,7 +19,6 @@ import { flushPromises } from '@vue/test-utils'
 import { mountView, resetStore } from '../helpers/mount-view'
 
 import KibanaEditor from '@/components/appConfigEditor/KibanaEditor.vue'
-import QueryBar from '@/components/QueryBar.vue'
 
 const mounted = []
 afterEach(() => {
@@ -33,17 +30,11 @@ function config(overrides = {}) {
     rec_id: 'app-kibana',
     type: 'kibana',
     config: {
-      useShortUrl: false,
-      hiddenQuery: '',
-      filtercolumn: '',
       kibanaId: null,
-      kibanaTime: 'now-15m',
-      url: '',
+      kibanaTime: null,
+      shorturl: '',
       headercolumns: [],
     },
-    queryBarChecked: true,
-    queryFilterChecked: false,
-    downloadChecked: true,
     timeSelectorChecked: true,
     timeSelectorType: 'day',
     hideFilter: false,
@@ -61,54 +52,64 @@ async function mountEditor(overrides = {}) {
   return result
 }
 
-describe('KibanaEditor — barre de recherche en aperçu', () => {
-  it('affiche l\'aperçu QueryBar pour un Kibana hors short URL', async () => {
+describe('KibanaEditor — short URL seule', () => {
+  it('n\'offre plus les options de l\'URL longue', async () => {
     const { wrapper } = await mountEditor()
 
-    expect(wrapper.find('.kibana-query-bar-preview').exists()).toBe(true)
-    expect(wrapper.findComponent(QueryBar).exists()).toBe(true)
-  })
-
-  it('masque l\'aperçu quand le short URL est utilisé', async () => {
-    const { wrapper } = await mountEditor({ config: { ...config().config, useShortUrl: true } })
-
+    expect(wrapper.vm.currentConfig.config).not.toHaveProperty('useShortUrl')
     expect(wrapper.find('.kibana-query-bar-preview').exists()).toBe(false)
+    const text = wrapper.text()
+    expect(text).not.toContain('Use Short Url')
+    expect(text).not.toContain('Hidden Query')
+    expect(text).not.toContain('Filter Column')
+    expect(text).not.toContain('Query Bar')
+    expect(text).not.toContain('Query Filter')
+    expect(text).not.toContain('Download')
   })
 
-  it('suit l\'interrupteur Query Bar : pas d\'aperçu tant qu\'il n\'est pas coché', async () => {
-    const { wrapper } = await mountEditor({ queryBarChecked: false })
-
-    expect(wrapper.find('.kibana-query-bar-preview').exists()).toBe(false)
-
-    wrapper.vm.currentConfig.queryBarChecked = true
-    await wrapper.vm.$nextTick()
-
-    expect(wrapper.find('.kibana-query-bar-preview').exists()).toBe(true)
-  })
-
-  it('laisse l\'interrupteur Query Bar coché possible hors short URL', async () => {
+  it('ecrit la short URL du tableau de bord choisi, sans `_a`', async () => {
     const { wrapper } = await mountEditor()
-    const queryBarSwitch = wrapper
-      .findAll('.kibana-option-stack .el-switch')
-      .find((s) => s.text().includes('Query Bar'))
+    const dash = {
+      id: 'dash-1',
+      space: 'energy',
+      attributes: { title: 'Deliveries' },
+    }
+    wrapper.vm.dashboards = [dash]
+    wrapper.vm.currentConfig.config.kibanaId = 'dash-1'
 
-    expect(queryBarSwitch.classes()).not.toContain('is-disabled')
-    await queryBarSwitch.trigger('click')
-    await flushPromises()
+    wrapper.vm.kibanaDashboardSelected()
 
-    expect(wrapper.vm.currentConfig.queryBarChecked).toBe(false)
+    expect(wrapper.vm.currentConfig.config.shorturl).toBe(
+      './kibananyx/s/energy/app/dashboards#/view/dash-1?embed=true&_g=' +
+        '(refreshInterval:(pause:!t,value:0),time:(from:now-7d,mode:quick,to:now))'
+    )
+    expect(wrapper.vm.currentConfig.config.url).toBeUndefined()
   })
 
-  it('cocher Query Bar décoche Query Filter (et inversement) sans lever d\'erreur', async () => {
-    const { wrapper } = await mountEditor({ queryFilterChecked: true })
+  it('recalcule la short URL quand la periode change', async () => {
+    const { wrapper } = await mountEditor()
+    wrapper.vm.selectedDash = { id: 'dash-1', space: 'default', attributes: {} }
+    wrapper.vm.currentConfig.config.kibanaTime = 'from:now-30d,mode:quick,to:now'
 
-    wrapper.vm.currentConfig.queryBarChecked = true
-    wrapper.vm.query_bar_changed()
-    expect(wrapper.vm.currentConfig.queryFilterChecked).toBe(false)
+    wrapper.vm.kibanaTimeChange()
 
-    wrapper.vm.currentConfig.queryFilterChecked = true
-    wrapper.vm.query_filter_changed()
-    expect(wrapper.vm.currentConfig.queryBarChecked).toBe(false)
+    expect(wrapper.vm.currentConfig.config.shorturl).toContain(
+      'time:(from:now-30d,mode:quick,to:now)'
+    )
+  })
+
+  it('ouvre Kibana sur la short URL sans `embed=true`', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => {})
+    const { wrapper } = await mountEditor()
+    wrapper.vm.currentConfig.config.shorturl =
+      './kibananyx/s/energy/app/dashboards#/view/dash-1?embed=true&_g=(time:(from:now-7d))'
+
+    wrapper.vm.openInKibana()
+
+    expect(open).toHaveBeenCalledWith(
+      './kibana/s/energy/app/dashboards#/view/dash-1?_g=(time:(from:now-7d))'
+    )
+    open.mockRestore()
   })
 
   it('un type ou un intervalle choisi coche son interrupteur', async () => {
@@ -126,7 +127,6 @@ describe('KibanaEditor — barre de recherche en aperçu', () => {
     const { wrapper } = await mountEditor()
 
     expect(wrapper.findAll('.kibana-option-stack').length).toBe(3)
-    // la source de la rangée d'options : un el-row à l'intérieur d'un el-form-item__content
     const html = wrapper.find('#kibana-editor').html()
     expect(html).not.toMatch(/el-form-item__content[^>]*>\s*<div class="el-row/)
   })
