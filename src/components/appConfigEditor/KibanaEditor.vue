@@ -72,45 +72,50 @@
         </el-row>
         </el-form>
         <el-form>
-        <el-row>&nbsp;</el-row>
+          <!-- Aperçu de la barre de recherche des kibanas hors short URL, telle qu'elle apparaît
+               au-dessus du tableau de bord : plus lisible que des interrupteurs isolés. Elle ne
+               s'affiche que si « Query Bar » est coché, comme dans l'application. -->
+          <div
+            v-if="!currentConfig.config.useShortUrl && currentConfig.queryBarChecked"
+            class="kibana-query-bar-preview"
+          >
+            <QueryBar :config="currentConfig"></QueryBar>
+          </div>
 
-        <el-row :gutter="24" style="text-align:left" >
-          <el-col :span="8">
-            <el-form-item label :label-width="formLabelWidth" >
-              <el-row>
-                <el-switch :disabled="currentConfig.config.useShortUrl"
-                  v-model="currentConfig.queryBarChecked"
-                  :active-text="$t('cfg.query_bar')"
-                  @change="query_bar_changed"
-                ></el-switch>
-              </el-row>
-              <el-row>
-                <el-switch :disabled="currentConfig.config.useShortUrl" v-model="currentConfig.downloadChecked" :active-text="$t('generic.download')"></el-switch>
-              </el-row>
-              <el-row>
-                
-              </el-row>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label :label-width="formLabelWidth">
-              <el-row>
-                <el-switch
-                  :disabled="currentConfig.config.useShortUrl"
-                  v-model="currentConfig.queryFilterChecked"
-                  :active-text="$t('cfg.query_filter')"
-                  @change="query_filter_changed"
-                ></el-switch>
-              </el-row>
-
-              <!-- One line, selector to the right of the switch: stacked in two rows it read as a
-                   separate setting rather than the type of the time selector. -->
-              <el-row>
-                <div style="display:flex; align-items:center; gap:16px;">
-                  <el-switch v-model="currentConfig.timeSelectorChecked" :active-text="$t('cfg.time_selector')"></el-switch>
+          <el-row style="text-align: left;">
+            <el-col :span="8">
+              <el-form-item label :label-width="formLabelWidth">
+                <div class="kibana-option-stack">
+                  <el-switch
+                    :disabled="currentConfig.config.useShortUrl"
+                    v-model="currentConfig.queryBarChecked"
+                    :active-text="$t('cfg.query_bar')"
+                    @change="query_bar_changed"
+                  ></el-switch>
+                  <el-switch
+                    :disabled="currentConfig.config.useShortUrl"
+                    v-model="currentConfig.downloadChecked"
+                    :active-text="$t('generic.download')"
+                  ></el-switch>
+                </div>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label :label-width="formLabelWidth">
+                <div class="kibana-option-stack">
+                  <el-switch
+                    :disabled="currentConfig.config.useShortUrl"
+                    v-model="currentConfig.queryFilterChecked"
+                    :active-text="$t('cfg.query_filter')"
+                    @change="query_filter_changed"
+                  ></el-switch>
+                  <el-switch
+                    v-model="currentConfig.timeSelectorChecked"
+                    :active-text="$t('cfg.time_selector')"
+                  ></el-switch>
                   <el-select
+                    class="kibana-option-select"
                     size="small"
-                    style="width:180px;"
                     v-model="currentConfig.timeSelectorType"
                     :placeholder="$t('cfg.select_type')"
                     @change="timeSelectorTypeChange"
@@ -123,53 +128,46 @@
                     <el-option :label="$t('cfg.year')" value="year"></el-option>
                   </el-select>
                 </div>
-              </el-row>
-            </el-form-item>
-          </el-col>
-          <el-col :span="8">
-            <el-form-item label :label-width="formLabelWidth">
-            <el-row>
-              <el-switch :disabled="currentConfig.config.useShortUrl" v-model="currentConfig.hideFilter" :active-text="$t('cfg.hide_filter')"></el-switch>
-            </el-row>
-            <el-row>
-              <el-switch
-                v-model="currentConfig.timeRefresh"
-                @change="timeRefreshSwitchChange"
-                :active-text="$t('cfg.time_refresh')"
-              ></el-switch>
-            </el-row>
-            <el-row>
-              <el-select
-                :disabled="!currentConfig.timeRefresh"
-                size="small"
-                v-model="currentConfig.timeRefreshValue"
-                :placeholder="$t('cfg.refresh_interval')"
-                @change="timeRefreshSelectChange"
-              >
-                <el-option :label="$t('cfg.seconds_5')" value="5000"></el-option>
-                <el-option :label="$t('cfg.seconds_10')" value="10000"></el-option>
-                <el-option :label="$t('cfg.seconds_30')" value="30000"></el-option>
-                <el-option :label="$t('cfg.seconds_45')" value="45000"></el-option>
-                <el-option :label="$t('cfg.minute_1')" value="60000"></el-option>
-                <el-option :label="$t('cfg.minutes_5')" value="300000"></el-option>
-                <el-option :label="$t('cfg.minutes_15')" value="900000"></el-option>
-                <el-option :label="$t('cfg.minutes_30')" value="1800000"></el-option>
-                <el-option :label="$t('cfg.hour_1')" value="3600000"></el-option>
-                <el-option :label="$t('cfg.hours_2')" value="7200000"></el-option>
-                <el-option :label="$t('cfg.hours_12')" value="43200000"></el-option>
-                <el-option :label="$t('cfg.day_1')" value="86400000"></el-option>
-              </el-select>
-            </el-row>
-            </el-form-item>
-          </el-col>
-        </el-row>
-
-        <el-row>
-          <!-- <UserQueriesEditor
-                  :currentConfig="currentConfig"
-                  :allFields="allFieldsFilter"
-          ></UserQueriesEditor>-->
-        </el-row>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label :label-width="formLabelWidth">
+                <div class="kibana-option-stack">
+                  <el-switch
+                    :disabled="currentConfig.config.useShortUrl"
+                    v-model="currentConfig.hideFilter"
+                    :active-text="$t('cfg.hide_filter')"
+                  ></el-switch>
+                  <el-switch
+                    v-model="currentConfig.timeRefresh"
+                    @change="timeRefreshSwitchChange"
+                    :active-text="$t('cfg.time_refresh')"
+                  ></el-switch>
+                  <el-select
+                    class="kibana-option-select"
+                    :disabled="!currentConfig.timeRefresh"
+                    size="small"
+                    v-model="currentConfig.timeRefreshValue"
+                    :placeholder="$t('cfg.refresh_interval')"
+                    @change="timeRefreshSelectChange"
+                  >
+                    <el-option :label="$t('cfg.seconds_5')" value="5000"></el-option>
+                    <el-option :label="$t('cfg.seconds_10')" value="10000"></el-option>
+                    <el-option :label="$t('cfg.seconds_30')" value="30000"></el-option>
+                    <el-option :label="$t('cfg.seconds_45')" value="45000"></el-option>
+                    <el-option :label="$t('cfg.minute_1')" value="60000"></el-option>
+                    <el-option :label="$t('cfg.minutes_5')" value="300000"></el-option>
+                    <el-option :label="$t('cfg.minutes_15')" value="900000"></el-option>
+                    <el-option :label="$t('cfg.minutes_30')" value="1800000"></el-option>
+                    <el-option :label="$t('cfg.hour_1')" value="3600000"></el-option>
+                    <el-option :label="$t('cfg.hours_2')" value="7200000"></el-option>
+                    <el-option :label="$t('cfg.hours_12')" value="43200000"></el-option>
+                    <el-option :label="$t('cfg.day_1')" value="86400000"></el-option>
+                  </el-select>
+                </div>
+              </el-form-item>
+            </el-col>
+          </el-row>
       </el-form>
       <div></div>
     </el-card>
@@ -178,10 +176,12 @@
 <script>
 import axios from "axios";
 import { kibanaAppUrl, kibanaDashboardPath } from "@/utils/kibanaUrl";
+import QueryBar from "@/components/QueryBar.vue";
 // import _ from "lodash";
 
 export default {
   field: "KibanaEditor",
+  components: { QueryBar },
   data() {
     return (
       window.__FORM__ || {
@@ -212,43 +212,44 @@ export default {
   },
   methods: {
     query_filter_changed:function() {
-        if(this.curConfig.queryFilterChecked)
-          this.curConfig.queryBarChecked=false;
+        if(this.currentConfig.queryFilterChecked)
+          this.currentConfig.queryBarChecked=false;
 
     },
     query_bar_changed:function() {
-        if(this.curConfig.queryBarChecked)
-          this.curConfig.queryFilterChecked=false;
+        if(this.currentConfig.queryBarChecked)
+          this.currentConfig.queryFilterChecked=false;
 
     },
     timeSelectorTypeChange() {
-      if (this.curConfig.timeSelectorType != null)
-        this.curConfig.timeSelectorChecked = true;
+      if (this.currentConfig.timeSelectorType != null)
+        this.currentConfig.timeSelectorChecked = true;
 
-      var tmp = JSON.parse(JSON.stringify(this.curConfig));
-      this.curConfig = null;
-      this.curConfig = tmp;
+      this.refreshConfig();
     },
     timeRefreshSelectChange() {
-      if (this.curConfig.timeRefreshValue != null)
-        this.curConfig.timeRefresh = true;
+      if (this.currentConfig.timeRefreshValue != null)
+        this.currentConfig.timeRefresh = true;
 
 
       this.computeUrlFromKibana();
 
-
-      var tmp = JSON.parse(JSON.stringify(this.curConfig));
-      this.curConfig = null;
-      this.curConfig = tmp;
+      this.refreshConfig();
     },
-    
+
     timeRefreshSwitchChange() {
       this.computeUrlFromKibana();
 
-
-      var tmp = JSON.parse(JSON.stringify(this.curConfig));
-      this.curConfig = null;
-      this.curConfig = tmp;
+      this.refreshConfig();
+    },
+    // The handlers used to read and reassign `this.curConfig`, which this component has never
+    // declared (the prop is `currentConfig`): every switch threw `Cannot read properties of
+    // undefined (reading 'queryBarChecked')` as soon as it was ticked. The clone-and-reassign was
+    // an Element UI 2 trick to force a re-render; in Vue 3 the mutations are reactive, and
+    // reassigning a prop does nothing. `$forceUpdate` keeps the original intent without touching
+    // the prop.
+    refreshConfig() {
+      this.$forceUpdate();
     },
     prepareData() {
       this.loadKibanaDashboards();
@@ -299,9 +300,7 @@ export default {
         dashboardPath: this.computeKibanaUrlFromSelectedDash(),
       });
 
-      var tmp = JSON.parse(JSON.stringify(this.currentConfig));
-      this.currentConfig = null;
-      this.currentConfig = tmp;
+      this.refreshConfig();
     },
     loadKibanaDashboards: function() {
       this.listLoading = true;
@@ -490,5 +489,29 @@ export default {
 <style>
 #form-editor .padding-right {
   padding-right: 10px;
+}
+
+/* Options of the Kibana editor: one column per setting, each control stacked. The controls sat
+   side by side (`el-form-item__content` is a flex container in Element Plus, and each `el-row`
+   is a flex item, so they lined up horizontally instead of stacking) and the columns started
+   12 px further left than the fields above because of the row's gutter. */
+#kibana-editor .kibana-option-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+#kibana-editor .kibana-option-stack .kibana-option-select {
+  width: 100%;
+}
+
+/* Preview of the search bar shown above a Kibana dashboard (non-short URL): it only shows the
+   result of the switches, it must not catch the clicks. */
+#kibana-editor .kibana-query-bar-preview {
+  margin-bottom: 12px;
+  pointer-events: none;
 }
 </style>

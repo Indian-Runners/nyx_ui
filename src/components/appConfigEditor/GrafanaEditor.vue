@@ -189,7 +189,7 @@ export default {
     grafanaDashboardSelected: function(value) {
       //console.log("Selected Grafana Dashboard ID:", value);
       
-      this.curConfig.config.url="./"+value;
+      this.currentConfig.config.url="./"+value;
 
       var selected = this.dashboards.find(function(dash) {
         return dash.url === value;
