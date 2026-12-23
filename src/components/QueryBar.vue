@@ -174,10 +174,10 @@ export default {
 }
 
 
+/* Full width: the 5 px subtracted here were an Element UI 2 left-over, and they kept the bar of
+   a Kibana screen (and its preview in the app editor) 5 px short of the window. */
 .query-bar .input-bar-with-kibana {
-  width: -webkit-calc(100% - 5px);
-  width: -moz-calc(100% - 5px);
-  width: calc(100% - 5px);
+  width: 100%;
   float: left;
 }
 
