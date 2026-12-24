@@ -1,3 +1,6 @@
+## V3.6.81 24/Dec/2026
+* **Reports table: Output, Privileges and Parameters share one width.** `ReportList.vue` gives the three counter/tag columns the same 110 px (Output 130 -> 110 keeps the three tags on two lines without growing the row), and trims the « Report » column `min-width` from 420 to 380 so the ellipsised description gets the freed space (530 px in a 1200 px table). `report-list.spec.js` updated; **999 tests** (95 files).
+
 ## V3.6.80 24/Dec/2026
 * **Reports table: wider description, narrower counters.** `ReportList.vue` column widths adjusted: the « Report » column (`min-width`) goes from 280 to 420 px so the ellipsised description reads further, while Output shrinks from 180 to 130, Privileges from 110 to 90 and Parameters from 110 to 100 (its header needs the 20 px of cell padding plus 78 px of text to stay whole). Actions stays at 300. `report-list.spec.js` updated; **999 tests** (95 files).
 

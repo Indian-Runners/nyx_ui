@@ -97,10 +97,8 @@ describe('ReportList — description tronquée avec infobulle', () => {
 
     expect(source).toMatch(/\.report-description\s*\{[^}]*text-overflow:\s*ellipsis/)
     expect(source).toMatch(/\.report-description\s*\{[^}]*white-space:\s*nowrap/)
-    expect(source).toContain('min-width="420"')
-    expect(source).toContain('width="130"')
-    expect(source).toContain('width="90"')
-    expect(source).toContain('width="100"')
+    expect(source).toContain('min-width="380"')
+    expect(source.match(/width="110"/g).length).toBe(3)
     expect(source).toContain('width="300"')
   })
 })
