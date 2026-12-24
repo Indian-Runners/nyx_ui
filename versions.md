@@ -1,3 +1,6 @@
+## V3.6.80 24/Dec/2026
+* **Reports table: wider description, narrower counters.** `ReportList.vue` column widths adjusted: the « Report » column (`min-width`) goes from 280 to 420 px so the ellipsised description reads further, while Output shrinks from 180 to 130, Privileges from 110 to 90 and Parameters from 110 to 100 (its header needs the 20 px of cell padding plus 78 px of text to stay whole). Actions stays at 300. `report-list.spec.js` updated; **999 tests** (95 files).
+
 ## V3.6.79 23/Dec/2026
 * **Reports table: the description no longer stretches every row.** In `ReportList.vue` the description was a free-running `<span>` in the flexible « Report » column, so a paragraph wrapped onto several lines. It is now a single line with an ellipsis (`.report-description`, `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`) whose full text opens in a tooltip on hover (`el-tooltip`, `popper-style` max width 420 px, wrapping); the title keeps its bold weight through `.report-title`. Column widths are explicit: report `min-width="280"`, output 180, privileges 110, parameters 110, actions 300. Tests: new `report-list.spec.js` (3 cases); **999 tests** (95 files).
 
