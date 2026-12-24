@@ -36,10 +36,18 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="$t('report.report')" prop="_id" sortable>
+      <el-table-column :label="$t('report.report')" prop="_id" sortable min-width="280">
         <template #default="scope">
-          <div style="font-weight:bolder">{{computeTranslatedText(scope.row._source.title,$store.getters.creds.user.language)}}</div>
-          <span>{{computeTranslatedText(scope.row._source.description,$store.getters.creds.user.language)}}</span>
+          <div class="report-title">{{computeTranslatedText(scope.row._source.title,$store.getters.creds.user.language)}}</div>
+          <el-tooltip
+            v-if="descriptionOf(scope.row)"
+            :content="descriptionOf(scope.row)"
+            placement="top-start"
+            :popper-style="{ maxWidth: '420px', whiteSpace: 'normal' }"
+            :show-after="300"
+          >
+            <span class="report-description">{{ descriptionOf(scope.row) }}</span>
+          </el-tooltip>
         </template>
       </el-table-column>
       <el-table-column :label="$t('report.output')" width="180">
@@ -54,7 +62,7 @@
       <el-table-column
         :label="$t('generic.privileges')"
         v-if="$store.getters.creds.hasPrivilege('reporteditor')"
-        width="120"
+        width="110"
       >
         <template #default="scope">
           <el-popover
@@ -78,7 +86,7 @@
       <el-table-column
         :label="$t('generic.parameters')"
         v-if="$store.getters.creds.hasPrivilege('reporteditor')"
-        width="120"
+        width="110"
       >
         <template #default="scope">
           <el-popover
@@ -217,6 +225,9 @@ export default {
     computeTranslatedText: function(inText,inLocale){
       
       return computeTranslatedText(inText,inLocale);
+    },
+    descriptionOf(row) {
+      return computeTranslatedText(row._source.description, this.$store.getters.creds.user.language);
     },
     handleCurrentChange(val) {
       this.currentRow = val;
@@ -368,6 +379,22 @@ export default {
 </script>
 
 <style>
+/* Reports table: the description is one line with an ellipsis, its full text in the tooltip
+   (a long paragraph used to stretch every row). */
+.report-title {
+  font-weight: bolder;
+}
+
+.report-description {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: #909399;
+}
+
 .text {
   font-size: 14px;
 }
