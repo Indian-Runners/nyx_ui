@@ -36,7 +36,7 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="$t('report.report')" prop="_id" sortable min-width="420">
+      <el-table-column :label="$t('report.report')" prop="_id" sortable min-width="380">
         <template #default="scope">
           <div class="report-title">{{computeTranslatedText(scope.row._source.title,$store.getters.creds.user.language)}}</div>
           <el-tooltip
@@ -50,7 +50,7 @@
           </el-tooltip>
         </template>
       </el-table-column>
-      <el-table-column :label="$t('report.output')" width="130">
+      <el-table-column :label="$t('report.output')" width="110">
         <template #default="scope">
           <span v-for="item in scope.row._source.output" :key="item">
             &nbsp;
@@ -62,7 +62,7 @@
       <el-table-column
         :label="$t('generic.privileges')"
         v-if="$store.getters.creds.hasPrivilege('reporteditor')"
-        width="90"
+        width="110"
       >
         <template #default="scope">
           <el-popover
@@ -86,7 +86,7 @@
       <el-table-column
         :label="$t('generic.parameters')"
         v-if="$store.getters.creds.hasPrivilege('reporteditor')"
-        width="100"
+        width="110"
       >
         <template #default="scope">
           <el-popover
