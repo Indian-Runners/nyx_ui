@@ -39,6 +39,7 @@
                   :content="field.value"
                   placement="right"
                   :open-delay="1000"
+                  :trigger-keys="[]"
                   v-if="typeof field.value == 'string'"
                 >
                   <el-input

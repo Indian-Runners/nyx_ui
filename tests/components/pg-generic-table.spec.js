@@ -25,13 +25,13 @@ afterEach(() => {
 
 const CONFIG = {
   rec_id: 'app-pg',
-  config: { index: 'nyx_pg_deliveries', timefield: null, headercolumns: [] },
+  config: { index: 'nyx_pg_deliveries', pkey: 'id', timefield: null, headercolumns: [] },
   queryBarChecked: false,
   queryFilterChecked: false,
   graphicChecked: false,
 }
 
-async function mountTable(overrides = {}) {
+async function mountTable(overrides = {}, mocks = {}) {
   // `creds.hasPrivilege` is set on the store at login: the template reads it to display the write
   // actions.
   resetStore({ creds: { token: 'tok', hasPrivilege: () => true } })
@@ -54,6 +54,7 @@ async function mountTable(overrides = {}) {
       data: [{ _source: { client: 'acme' } }],
       config: { ...CONFIG, ...overrides },
     },
+    mocks,
     stubs: {
       BarChart: true,
       Map: true,
@@ -178,5 +179,54 @@ describe('PGGenericTable — export et lignes', () => {
     expect(wrapper.vm.dialogFormVisible).toBe(true)
     expect(wrapper.vm.editMode).toBe('edit')
     expect(wrapper.vm.currentRecord).toEqual({ _source: { client: 'acme' } })
+  })
+})
+
+describe('PGGenericTable — édition en ligne (select et bascule)', () => {
+  beforeEach(() => {
+    resetStore()
+    post.mockReset()
+  })
+
+  it('enregistre le seul champ changé via pg_generic en mode edit', async () => {
+    const notify = vi.fn()
+    const { wrapper } = await mountTable({}, { $notify: notify })
+    post.mockReset()
+    post.mockResolvedValue({ data: { error: '' } })
+
+    wrapper.vm.selectChanged({ _id: 7, status: 'done' }, { field: 'status' })
+    await flushPromises()
+
+    const [url, body] = post.mock.calls[post.mock.calls.length - 1]
+    expect(url).toContain('pg_generic/nyx_pg_deliveries/id/7')
+    expect(url).toContain('token=tok')
+    expect(url).toContain('app=app-pg')
+    expect(body).toEqual({ record: [{ key: 'status', value: 'done' }], mode: 'edit' })
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }))
+  })
+
+  it('recharge la table quand l\'API refuse la modification', async () => {
+    const notify = vi.fn()
+    const { wrapper } = await mountTable({}, { $notify: notify })
+    post.mockReset()
+    post.mockResolvedValueOnce({ data: { error: 'INVALID_VALUE' } })
+    post.mockResolvedValue({ data: { error: '', records: [], total: 0, took: 1, fields: [] } })
+
+    wrapper.vm.switchChanged({ _id: 7, active: false }, { field: 'active' })
+    await flushPromises()
+
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'INVALID_VALUE' }))
+    expect(post.mock.calls[post.mock.calls.length - 1][0]).toContain('pg_search/app-pg')
+  })
+
+  it('ne poste rien sans ligne ni colonne', async () => {
+    const { wrapper } = await mountTable()
+    post.mockReset()
+
+    wrapper.vm.partialUpdateRecord(null, { field: 'status' })
+    wrapper.vm.partialUpdateRecord({ _id: 7, status: 'x' }, null)
+    await flushPromises()
+
+    expect(post).not.toHaveBeenCalled()
   })
 })

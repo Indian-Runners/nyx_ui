@@ -90,7 +90,7 @@
                 <el-select
                   @change="selectChanged(scope.row, header)"
                   size="small"
-                  v-model="scope.row._source[header.field.replace('_source.', '')]"
+                  v-model="scope.row[header.field.replace('_source.', '')]"
                   placeholder="Select"
                 >
                   <el-option
@@ -103,7 +103,7 @@
               </div>
               <div v-else-if="header.type=='boolean'">
                 <el-switch
-                  v-model="scope.row._source[header.field.replace('_source.', '')]"
+                  v-model="scope.row[header.field.replace('_source.', '')]"
                   :disabled="header.disabled"
                   @change="switchChanged(scope.row, header)"
                 ></el-switch>
@@ -375,26 +375,45 @@ export default {
       this.dialogFormVisible = true;
       this.editMode = "add";
     },
-    partialUpdateRecord: function() {
-      // var headerName = header.field.replace("_source.", "");
-      // var newObj = newRec.original;
-      // // for (var i in newObj._source) {
-      // //   if (i == headerName) {
-      // //     newObj._source[i] = newRec._source[i];
-      // //   }
-      // // }
-      // newObj._source[headerName] = newRec._source[headerName];
-      // this.$store.commit({
-      //   type: "updateRecord",
-      //   data: newObj
-      // });
-      // this.$notify({
-      //   title: this.$t("rep.record_updated"),
-      //   type: "success",
-      //   message: this.$t("rep.record_updated"),
-      //   position: "bottom-right",
-      //   duration: 1000
-      // });
+    partialUpdateRecord: function(row, column) {
+      // An inline edit — the select and the switch of a column — saves the one field it changed
+      // through `pg_generic` in `edit` mode. A refusal reloads the page, so the cell goes back to
+      // what the table really holds instead of keeping the value the operator just picked.
+      if (!row || !column || !this.config || !this.config.config) return;
+      var field = column.field.replace("_source.", "");
+      var url =
+        this.$store.getters.apiurl +
+        "pg_generic/" +
+        this.config.config.index +
+        "/" +
+        this.config.config.pkey +
+        "/" +
+        row._id +
+        "?token=" +
+        this.$store.getters.creds.token +
+        "&app=" +
+        this.config.rec_id;
+      axios
+        .post(url, { record: [{ key: field, value: row[field] }], mode: "edit" })
+        .then(response => {
+          if (response.data && response.data.error) throw new Error(response.data.error);
+          this.$notify({
+            title: this.$t("rep.record_updated"),
+            type: "success",
+            message: this.$t("rep.record_updated"),
+            position: "bottom-right",
+            duration: 1000
+          });
+        })
+        .catch(error => {
+          this.$notify({
+            title: "Error",
+            message: (error && error.message) || this.$t("ui.query_failed"),
+            type: "error",
+            position: "bottom-right"
+          });
+          this.loadData();
+        });
     },
     selectChanged: function(newRec, header) {
       this.partialUpdateRecord(newRec, header);
