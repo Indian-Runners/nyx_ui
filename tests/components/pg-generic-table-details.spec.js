@@ -90,6 +90,32 @@ describe('PGGenericTableDetails — champs', () => {
     expect(field.value).toBe(true)
   })
 
+  it('garde une colonne NULL comme champ texte vide', async () => {
+    get.mockResolvedValue({
+      data: {
+        error: '',
+        data: {
+          id: 1,
+          carousel_id: 'CAR10N',
+          description: null,
+          carousel_id_$type: '1043',
+          description_$type: '1043',
+        },
+      },
+    })
+
+    const { wrapper } = await mountEditor({ record: { _id: 1 }, config: CONFIG, editMode: 'edit' })
+
+    expect(wrapper.vm.fields.flat()).toEqual([
+      { key: 'carousel_id', value: 'CAR10N', type: '1043' },
+      { key: 'description', value: '', type: '1043' },
+    ])
+    // ID (disabled), carousel_id, description: the NULL column is the third field, not a missing one.
+    const inputs = wrapper.findAll('.el-dialog .el-input__inner')
+    expect(inputs).toHaveLength(3)
+    expect(inputs[2].element.value).toBe('')
+  })
+
   it('crée un booléen à faux et ne pose pas d\'autres types que texte, nombre et date', async () => {
     const { wrapper } = await mountEditor({
       record: {},

@@ -230,10 +230,13 @@ export default {
         if (i == this.config.config.pkey) continue;
         if (i == "_id") continue;
 
-        if (typeof rec == "string" || typeof rec == "number" || typeof rec == "boolean") {
+        // A `NULL` column is an editable field too: `typeof null` is `object`, so keeping only
+        // string, number and boolean dropped every empty column from the dialog — an application
+        // whose rows had never been filled could not be filled from the editor either.
+        if (rec === null || typeof rec == "string" || typeof rec == "number" || typeof rec == "boolean") {
           var newobj = {
             key: i,
-            value: rec,
+            value: rec === null ? "" : rec,
             type: this.loadedrecord[i + "_$type"]
           };
 
