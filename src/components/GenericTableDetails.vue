@@ -243,9 +243,11 @@ export default {
       var curline = [];
 
       for (var i in source) {
+        // An Elasticsearch field can be `null` as well (`typeof null` is `object`): show it as an
+        // empty text field instead of dropping it from the dialog.
         var rec = source[i];
-        if (typeof rec == "string" || typeof rec == "number") {
-          curline.push({ key: i, value: rec });
+        if (rec === null || typeof rec == "string" || typeof rec == "number") {
+          curline.push({ key: i, value: rec === null ? "" : rec });
           if (curline.length >= this.modulo) {
             lines.push(curline);
             curline = [];

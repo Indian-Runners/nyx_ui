@@ -79,4 +79,22 @@ describe('GenericTableDetails — confirm button', () => {
     await flushPromises()
     expect(confirmButton(wrapper).attributes('disabled')).toBeDefined()
   })
+
+  it('shows a null field as an empty input and stores what is typed there', async () => {
+    const wrapper = await mountDetails({
+      _id: '2',
+      _index: 'airport_carousel',
+      _seq_no: 1,
+      _primary_term: 1,
+      _source: { site: 'A', description: null },
+    })
+
+    const inputs = wrapper.findAll('.el-dialog .el-input__inner')
+    expect(inputs).toHaveLength(2)
+
+    await inputs[1].setValue('carrousel 10')
+    await flushPromises()
+
+    expect(wrapper.vm.newRec._source.description).toBe('carrousel 10')
+  })
 })
