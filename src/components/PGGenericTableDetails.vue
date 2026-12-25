@@ -21,11 +21,15 @@
           <el-row v-for="(line,index) in fields" :key="index">
             <el-col :span="24/modulo" v-for="(field,index2) in line" :key="index2">
               <el-form-item :label="field.key" :label-width="formLabelWidth">
+                <!-- `trigger-keys` is emptied: an `el-tooltip` answers Enter and Space with
+                     `preventDefault()` on its trigger, which would swallow the space bar in the
+                     field it wraps. The tooltip stays on hover. -->
                 <el-tooltip
                   class="item"
                   effect="dark"
                   :content="field.value"
                   placement="right"
+                  :trigger-keys="[]"
                   v-if="field.type == '1043'"
                 >
                   <el-input
@@ -50,6 +54,13 @@
                   :placeholder="$t('rep.select_datetime')"
                   :default-time="defaultTime"
                 ></el-date-picker>
+                <!-- A `boolean` column is a switch, as it already is in the table: the editor only
+                     knew strings, numbers and dates. -->
+                <el-switch
+                  v-else-if="field.type == '16'"
+                  v-model="field.value"
+                  @change="valueChanged(field)"
+                ></el-switch>
               </el-form-item>
             </el-col>
           </el-row>
@@ -179,6 +190,7 @@ export default {
           )
             newobject[field.col] = moment().toISOString();
           //new Date();
+          else if (field.type == "16") newobject[field.col] = false;
           else newobject[field.col] = "";
           newobject[field.col + "_$type"] = field.type;
         }
@@ -218,7 +230,7 @@ export default {
         if (i == this.config.config.pkey) continue;
         if (i == "_id") continue;
 
-        if (typeof rec == "string" || typeof rec == "number") {
+        if (typeof rec == "string" || typeof rec == "number" || typeof rec == "boolean") {
           var newobj = {
             key: i,
             value: rec,
