@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import axios from 'axios'
 import App from './App.vue'
 import router from './router/router'
 import store from './store/store'
@@ -26,6 +27,7 @@ import { globalBus, localBus } from '@/utils/bus'
 import { browserDetect } from '@/utils/browser'
 import { geolocation, getLocation } from '@/utils/geolocation'
 import { bindApp } from '@/utils/vue3shim'
+import { applyPageIdentity } from '@/utils/pageIdentity'
 // `theme/index.css` was the compiled Element UI 2 theme (1 MB, 4474 `.el-*` rules). Loaded
 // after Element Plus, it overrode its components: double borders on the fields, wrong widths.
 // The application theme comes from `api/v1/ui_css`, served by the API (gradient, header, dialogs).
@@ -106,5 +108,13 @@ if (process.env.NODE_ENV !== 'production') {
 
 // The 53 `Vue.component(...)` calls made at import time are replayed here, before mount.
 bindApp(app)
+
+// The browser tab follows the instance: `welcome` becomes the title, `icon` the favicon. Both
+// stay the values baked into index.html when the API is unreachable or the field is empty — this
+// call is fire-and-forget on purpose, a console that cannot reach its API must still open.
+axios
+  .get(store.getters.apiurl + 'config')
+  .then((response) => applyPageIdentity(response.data || {}))
+  .catch(() => { /* silent: index.html's own title and favicon remain */ })
 
 app.mount('#app')
