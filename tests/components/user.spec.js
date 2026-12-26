@@ -81,7 +81,7 @@ describe('User', () => {
     expect(wrapper.text()).toContain('Lovelace')
   })
 
-  it('active le redimensionnement des colonnes de la liste', async () => {
+  it('active le redimensionnement des colonnes et garde une largeur compacte', async () => {
     axios.post.mockResolvedValue({ data: { error: '', records: [userRecord('alice', {})] } })
 
     const { wrapper } = await mountUsers()
@@ -92,6 +92,16 @@ describe('User', () => {
     expect(table.classes()).toContain('el-table--border')
     expect(table.classes()).toContain('nyx-user-table')
     expect(wrapper.findComponent({ name: 'ElTable' }).props('rowKey')).toBe('_id')
+
+    // The compact min-widths keep all seven columns within a normal console width: no
+    // horizontal scrollbar on a 1024 px screen once the 201 px aside is removed.
+    const columns = wrapper.findAllComponents({ name: 'ElTableColumn' })
+    expect(columns).toHaveLength(7)
+    const minimumWidth = columns.reduce(
+      (total, column) => total + Number(column.props('minWidth') || column.props('width') || 80),
+      0
+    )
+    expect(minimumWidth).toBeLessThanOrEqual(760)
   })
 
   it('ouvre le dialogue d\'edition sur le compte clique', async () => {

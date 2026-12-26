@@ -21,11 +21,11 @@
       highlight-current-row
       @current-change="handleCurrentChange"
     >
-      <el-table-column prop="_id" label="ID" sortable width="250"></el-table-column>
-      <el-table-column prop="_source.firstname" :label="$t('user.firstname')" sortable width="180"></el-table-column>
-      <el-table-column prop="_source.lastname" :label="$t('user.lastname')" sortable width="180"></el-table-column>
+      <el-table-column prop="_id" label="ID" sortable min-width="120" show-overflow-tooltip></el-table-column>
+      <el-table-column prop="_source.firstname" :label="$t('user.firstname')" sortable min-width="95" show-overflow-tooltip></el-table-column>
+      <el-table-column prop="_source.lastname" :label="$t('user.lastname')" sortable min-width="95" show-overflow-tooltip></el-table-column>
       <!-- A user document without the field is an active account, so only `true` is shown. -->
-      <el-table-column :label="$t('generic.status')" width="110">
+      <el-table-column :label="$t('generic.status')" min-width="70">
         <template #default="scope">
           <el-tag v-if="scope.row._source.inactive" type="danger" size="small">
             {{ $t('user.inactive') }}
@@ -33,7 +33,7 @@
           <el-tag v-else type="success" size="small">{{ $t('generic.active') }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="$t('generic.privileges')">
+      <el-table-column :label="$t('generic.privileges')" min-width="70">
         <template #default="scope">
           <el-popover placement="left-start" :title="$t('generic.privileges')" width="200" trigger="hover">
             <span :key="item" v-for="item in scope.row._source.privileges">
@@ -44,7 +44,7 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column :label="$t('generic.filters')">
+      <el-table-column :label="$t('generic.filters')" min-width="60">
         <template #default="scope">
           <el-popover
             v-if="scope.row._source.filters?true:false"
@@ -61,7 +61,7 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column align="right" width="250">
+      <el-table-column align="right" min-width="230">
         <!-- Element UI renders header content via $scopedSlots; keep it scoped -->
         <template #header>
           <div>
@@ -258,5 +258,56 @@ export default {
   pointer-events: none;
   will-change: left;
   transform: translateZ(0);
+}
+
+/* Compact layout: the seven columns must fit a normal console width without a horizontal
+   scrollbar, while the flexible columns still share the extra space on wider screens. */
+.nyx-user-table.el-table .cell,
+.nyx-user-table.el-table th > .cell {
+  padding: 0 6px;
+}
+
+.nyx-user-table.el-table--small td.el-table__cell {
+  padding: 4px 0;
+}
+
+.nyx-user-table td:last-child .el-button + .el-button {
+  margin-left: 6px;
+}
+
+/* The actions header holds the add button, search field and inactive filter in the narrow last
+   column: stack them compactly instead of letting the checkbox stretch the column. */
+.nyx-user-table th:last-child > .cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px 4px;
+  padding: 2px 6px;
+  white-space: normal;
+}
+
+.nyx-user-table th:last-child > .cell > div:not(.el-input) {
+  padding: 0;
+  line-height: 1;
+}
+
+.nyx-user-table th:last-child .searchfield {
+  flex: 0 0 96px;
+  width: 96px;
+  margin-left: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.nyx-user-table th:last-child .inactive-filter {
+  height: 20px;
+  margin-right: 0;
+  font-size: 11px;
+}
+
+.nyx-user-table th:last-child .inactive-filter .el-checkbox__label {
+  padding-left: 4px;
+  font-size: 11px;
 }
 </style>

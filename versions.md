@@ -1,3 +1,6 @@
+## V3.6.88 26/Dec/2026
+* **The `nyx_user` table fits without a horizontal scrollbar.** All seven columns moved from fixed widths totalling 1 130 px to compact `min-width`s totalling 740 px: ID 120, first name 95, last name 95, status 70, privileges 70, filters 60 and actions 230; flexible columns still share any extra width. Cells drop to 6 px side padding, rows to 4 px vertical padding, the action buttons are closer, and the actions header stacks its add button/search field and inactive checkbox in the narrow column. Tests: `tests/components/user.spec.js` also asserts the compact minimum width; **1029 tests** (98 files).
+
 ## V3.6.87 26/Dec/2026
 * **The `nyx_user` table's columns can be resized, and dragging a column edge stays fluid.** `User.vue` passed no `border` prop to `el-table`, and Element Plus only enables column resizing on bordered tables. The table is now bordered and keyed by `_id` (`row-key`); its `nyx-user-table` styles contain the body's paint (`contain: layout paint`) and composite the resize proxy (`will-change: left`, `translateZ(0)`, pointer-events disabled), so moving the handle does not repaint the whole 1 000-account list. Tests: `tests/components/user.spec.js` (+1); **1029 tests** (98 files).
 
