@@ -7,11 +7,17 @@
       v-on:dialogclose="dialogClosed()"
     ></UserDetails>
 
+    <!-- Element Plus only enables column resizing when `border` is set. The list can hold
+         1 000 accounts: the styles below isolate the table body and promote the drag proxy so
+         dragging a column edge stays fluid, while `row-key` keeps the rows stable. -->
     <el-table
+      class="nyx-user-table"
       size="small"
       :data="visibleData"
       :default-sort="{prop: '_id', order: 'descending'}"
       style="width: 100%"
+      border
+      row-key="_id"
       highlight-current-row
       @current-change="handleCurrentChange"
     >
@@ -239,3 +245,18 @@ export default {
   }
 };
 </script>
+<style>
+/* The table can hold 1 000 accounts. Containing its body keeps a moving resize proxy from
+   repainting the whole list on every mouse move; compositing the proxy and giving it a visible
+   line makes the drag follow the pointer without a trail. */
+.nyx-user-table .el-table__body-wrapper {
+  contain: layout paint;
+}
+
+.nyx-user-table .el-table__column-resize-proxy {
+  border-left: 2px solid var(--el-color-primary);
+  pointer-events: none;
+  will-change: left;
+  transform: translateZ(0);
+}
+</style>

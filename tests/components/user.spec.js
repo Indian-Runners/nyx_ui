@@ -81,6 +81,19 @@ describe('User', () => {
     expect(wrapper.text()).toContain('Lovelace')
   })
 
+  it('active le redimensionnement des colonnes de la liste', async () => {
+    axios.post.mockResolvedValue({ data: { error: '', records: [userRecord('alice', {})] } })
+
+    const { wrapper } = await mountUsers()
+
+    // Element Plus only turns on column resize when the table is bordered; the class also opts
+    // into the paint-isolation rules that keep dragging fluid with a long list.
+    const table = wrapper.find('.el-table')
+    expect(table.classes()).toContain('el-table--border')
+    expect(table.classes()).toContain('nyx-user-table')
+    expect(wrapper.findComponent({ name: 'ElTable' }).props('rowKey')).toBe('_id')
+  })
+
   it('ouvre le dialogue d\'edition sur le compte clique', async () => {
     axios.post.mockResolvedValue({ data: { error: '', records: [userRecord('alice', {})] } })
 
