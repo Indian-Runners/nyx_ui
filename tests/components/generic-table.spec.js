@@ -13,6 +13,7 @@ import { flushPromises } from '@vue/test-utils'
 import axios from 'axios'
 
 import GenericTable from '@/components/GenericTable.vue'
+import { versionTag } from '@/store/store.js'
 import { globalBus } from '@/utils/bus'
 import { resetStore, mountView } from '../helpers/mount-view'
 
@@ -296,6 +297,34 @@ describe('GenericTable — unites de colonne', () => {
     expect(wrapper.text()).not.toContain('12.50 ')
     expect(wrapper.vm.unitSuffix({})).toBe('')
     expect(wrapper.vm.unitSuffix({ unit: 'ms' })).toBe(' ms')
+  })
+})
+
+describe('GenericTable — duplication', () => {
+  it('cree une copie avec un nouvel identifiant et sans la version de la ligne source', async () => {
+    const row = {
+      ...record({ client: 'acme', date: '2026-03-02 10:11:12' }),
+      _seq_no: 7,
+      _primary_term: 2,
+    }
+    axios.post.mockResolvedValue({ status: 200, data: { records: [row], total: 1, took: 1 } })
+
+    const { wrapper } = await mountTable(config())
+    await flushPromises()
+    const source = wrapper.vm.tableData[0]
+    wrapper.vm.handleCurrentRecordChange(source)
+    wrapper.vm.duplicateRecord()
+
+    const copy = wrapper.vm.currentRecord.original
+    expect(copy._id).not.toBe(source._id)
+    expect(copy._id).toMatch(/^id_\d+$/)
+    expect(copy._index).toBe(source._index)
+    expect(copy._source).toEqual(source.original._source)
+    expect(copy._seq_no).toBeUndefined()
+    expect(copy._primary_term).toBeUndefined()
+    // A new document must be posted without If-Match, otherwise the API answers 409.
+    expect(versionTag(copy)).toBeNull()
+    expect(wrapper.vm.editMode).toBe('duplicate')
   })
 })
 

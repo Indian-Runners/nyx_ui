@@ -409,6 +409,10 @@ export default {
       this.currentRecord = JSON.parse(JSON.stringify(this.currentRow));
       this.currentRecord.original._id =
         "id_" + Math.floor((1 + Math.random()) * 0x1000000);
+      // A duplicate is a new document: keeping the source row's version would make the API
+      // send If-Match for an id that does not exist yet and refuse the creation with a 409.
+      delete this.currentRecord.original._seq_no;
+      delete this.currentRecord.original._primary_term;
       this.dialogFormVisible = true;
       this.editMode = "duplicate";
     },

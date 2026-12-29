@@ -1,3 +1,6 @@
+## V3.6.91 29/Dec/2026
+* **La duplication d’un enregistrement de table générique Elasticsearch fonctionne à nouveau.** `GenericTable.duplicateRecord()` conservait `_seq_no` et `_primary_term` de la ligne source dans la copie : l’enregistrement du nouvel `_id` envoyait `If-Match` avec la version de l’original et l’API répondait **409**. La copie retire maintenant cette version, comme un nouvel enregistrement. Test : `tests/components/generic-table.spec.js` (+1) ; **1043 tests** (100 fichiers).
+
 ## V3.6.90 29/Dec/2026
 * **Le sélecteur global de temps survit à un rechargement de page.** `Main.vue` réappliquait les sept derniers jours à chaque montage et le store Vuex (plages absolues, mode relatif, sélecteurs jour/semaine/mois/année) repartait de zéro : la sélection est maintenant mémorisée dans `localStorage` (`nyxTimeSelection`) par `utils/timeSelection.js` puis restaurée au démarrage. Tests : nouveau `tests/timeSelection.spec.js` (7 cas) et `tests/views/main-time-persistence.spec.js` (4 cas) ; **1042 tests** (100 fichiers).
 
