@@ -1,3 +1,6 @@
+## V3.6.90 29/Dec/2026
+* **Le sélecteur global de temps survit à un rechargement de page.** `Main.vue` réappliquait les sept derniers jours à chaque montage et le store Vuex (plages absolues, mode relatif, sélecteurs jour/semaine/mois/année) repartait de zéro : la sélection est maintenant mémorisée dans `localStorage` (`nyxTimeSelection`) par `utils/timeSelection.js` puis restaurée au démarrage. Tests : nouveau `tests/timeSelection.spec.js` (7 cas) et `tests/views/main-time-persistence.spec.js` (4 cas) ; **1042 tests** (100 fichiers).
+
 ## V3.6.89 29/Dec/2026
 * **The `nyx_user` table adapts to its container and to small screens.** The add button, search field and inactive checkbox moved from the actions header cell into a wrapping toolbar above the table, so the actions column only fits the two icon buttons (min-width 230 -> 90). Column `min-width`s are bound to a `ResizeObserver` on the table wrapper: below 660 px the table switches to compact widths (470 px total) with tighter cells and wrapping headers; below 520 px the filters column is hidden (6 columns, 412 px); below 420 px privileges join it (5 columns, 354 px). The resize observer and window fallback listener are cleaned up on unmount. Tests: `tests/components/user.spec.js` (+2); **1031 tests** (98 files).
 

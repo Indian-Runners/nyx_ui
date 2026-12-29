@@ -226,6 +226,10 @@ import changepassword from "@/components/ChangePassword";
 import Vue from "vue";
 import moment from "moment";
 import _ from "lodash";
+import {
+  readStoredTimeSelection,
+  storeTimeSelection,
+} from "@/utils/timeSelection";
 
 registerComponent("Logout", logout);
 registerComponent("Apps", apps);
@@ -356,6 +360,12 @@ export default {
         type: "relative",
         subtype: "classic"
       });
+      storeTimeSelection({
+        type: "relative",
+        subtype: "classic",
+        relativeType: this.relativeTimeType,
+        relativeValue: this.relativeTimeValue
+      });
     }, 500),    
     dayChanged(e) {
       var dstart = moment(e);
@@ -373,6 +383,7 @@ export default {
         type: "absolute",
         subtype: "day"
       });
+      storeTimeSelection({ range: ran, type: "absolute", subtype: "day" });
     },
     weekChanged(e) {
       var dstart = moment(e);
@@ -390,6 +401,7 @@ export default {
         type: "absolute",
         subtype: "week"
       });
+      storeTimeSelection({ range: ran, type: "absolute", subtype: "week" });
     },
     monthChanged(e) {
       var dstart = moment(e);
@@ -407,6 +419,7 @@ export default {
         type: "absolute",
         subtype: "month"
       });
+      storeTimeSelection({ range: ran, type: "absolute", subtype: "month" });
     },
     yearChanged(e) {
       var dstart = moment(e);
@@ -424,6 +437,7 @@ export default {
         type: "absolute",
         subtype: "year"
       });
+      storeTimeSelection({ range: ran, type: "absolute", subtype: "year" });
     },
     timeRangeChanged(e) {
       this.timerange = e;
@@ -436,6 +450,48 @@ export default {
         type: "absolute",
         subtype: "classic"
       });
+      storeTimeSelection({ range: e, type: "absolute", subtype: "classic" });
+    },
+    restoreTimeSelection() {
+      const saved = readStoredTimeSelection();
+      if (!saved) return false;
+      if (saved.type === "relative") {
+        this.timeType = "relative";
+        this.relativeTimeType = saved.relativeType;
+        this.relativeTimeValue = saved.relativeValue;
+        this.$store.commit({
+          type: "setTimeRange",
+          data: {
+            type: "relative",
+            relativeType: saved.relativeType,
+            relativeValue: saved.relativeValue
+          }
+        });
+        this.timerange = this.$store.getters.timeRange;
+        this.$globalbus.$emit("timerangechanged", {
+          type: "relative",
+          subtype: "classic"
+        });
+        return true;
+      }
+      this.timeType = "absolute";
+      const [start] = saved.range;
+      if (saved.subtype === "day") {
+        this.dayPicker = moment(start);
+        this.dayChanged(start);
+      } else if (saved.subtype === "week") {
+        this.weekPicker = moment(start);
+        this.weekChanged(start);
+      } else if (saved.subtype === "month") {
+        this.monthPicker = moment(start);
+        this.monthChanged(start);
+      } else if (saved.subtype === "year") {
+        this.yearPicker = moment(start);
+        this.yearChanged(start);
+      } else {
+        this.timeRangeChanged(saved.range);
+      }
+      return true;
     },
     changePassword() {
       this.changePasswordVisible = true;
@@ -541,10 +597,12 @@ export default {
       return;
     }
 
-    const end = new Date();
-    const start = new Date();
-    start.setTime(start.getTime() - 3600 * 1000 * 24 * 7);
-    this.timeRangeChanged([start, end]);
+    if (!this.restoreTimeSelection()) {
+      const end = new Date();
+      const start = new Date();
+      start.setTime(start.getTime() - 3600 * 1000 * 24 * 7);
+      this.timeRangeChanged([start, end]);
+    }
   },
   mounted: function() {
     this.$globalbus.$on("forcetime", payLoad => {
