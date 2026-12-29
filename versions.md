@@ -1,3 +1,6 @@
+## V3.6.89 29/Dec/2026
+* **The `nyx_user` table adapts to its container and to small screens.** The add button, search field and inactive checkbox moved from the actions header cell into a wrapping toolbar above the table, so the actions column only fits the two icon buttons (min-width 230 -> 90). Column `min-width`s are bound to a `ResizeObserver` on the table wrapper: below 660 px the table switches to compact widths (470 px total) with tighter cells and wrapping headers; below 520 px the filters column is hidden (6 columns, 412 px); below 420 px privileges join it (5 columns, 354 px). The resize observer and window fallback listener are cleaned up on unmount. Tests: `tests/components/user.spec.js` (+2); **1031 tests** (98 files).
+
 ## V3.6.88 26/Dec/2026
 * **The `nyx_user` table fits without a horizontal scrollbar.** All seven columns moved from fixed widths totalling 1 130 px to compact `min-width`s totalling 740 px: ID 120, first name 95, last name 95, status 70, privileges 70, filters 60 and actions 230; flexible columns still share any extra width. Cells drop to 6 px side padding, rows to 4 px vertical padding, the action buttons are closer, and the actions header stacks its add button/search field and inactive checkbox in the narrow column. Tests: `tests/components/user.spec.js` also asserts the compact minimum width; **1029 tests** (98 files).
 

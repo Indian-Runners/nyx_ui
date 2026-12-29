@@ -239,4 +239,58 @@ describe('User', () => {
     expect(wrapper.findAll('.el-table__row')).toHaveLength(1)
     expect(wrapper.text()).not.toContain('Ada')
   })
+  it('place les controles de liste dans une barre au-dessus de la table', async () => {
+    axios.post.mockResolvedValue({ data: { error: '', records: [userRecord('alice', {})] } })
+
+    const { wrapper } = await mountUsers()
+
+    expect(wrapper.find('.nyx-user-toolbar .addbutton').exists()).toBe(true)
+    expect(wrapper.find('.nyx-user-toolbar .searchfield').exists()).toBe(true)
+    expect(wrapper.find('.nyx-user-toolbar .inactive-filter').exists()).toBe(true)
+    // The narrow actions column no longer carries the header controls.
+    expect(wrapper.find('th .searchfield').exists()).toBe(false)
+    expect(wrapper.find('th .inactive-filter').exists()).toBe(false)
+  })
+
+  it('resserre les colonnes quand le conteneur devient etroit', async () => {
+    axios.post.mockResolvedValue({ data: { error: '', records: [userRecord('alice', {})] } })
+
+    const { wrapper } = await mountUsers()
+    const columns = () => wrapper.findAllComponents({ name: 'ElTableColumn' })
+    const totalMinWidth = () =>
+      columns().reduce(
+        (total, column) => total + Number(column.props('minWidth') || column.props('width') || 0),
+        0
+      )
+
+    wrapper.vm.tableWidth = 600
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('.el-table').classes()).toContain('nyx-user-table--compact')
+    expect(wrapper.find('.nyx-user-wrap').exists()).toBe(true)
+    expect(wrapper.vm.$el.firstElementChild.classList.contains('nyx-user-compact')).toBe(true)
+    expect(columns()).toHaveLength(7)
+    expect(totalMinWidth()).toBeLessThanOrEqual(480)
+
+    // Below 520 px the filters column steps out so the table keeps fitting the container.
+    wrapper.vm.tableWidth = 480
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.el-table').classes()).toContain('nyx-user-table--narrow')
+    expect(columns()).toHaveLength(6)
+    expect(totalMinWidth()).toBeLessThanOrEqual(430)
+
+    // Below 420 px the privileges column joins it; edit still exposes both lists.
+    wrapper.vm.tableWidth = 380
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.el-table').classes()).toContain('nyx-user-table--tiny')
+    expect(columns()).toHaveLength(5)
+    expect(totalMinWidth()).toBeLessThanOrEqual(380)
+
+    // Back to a normal width: all seven columns return.
+    wrapper.vm.tableWidth = 1024
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.el-table').classes()).not.toContain('nyx-user-table--compact')
+    expect(columns()).toHaveLength(7)
+  })
+
 })
