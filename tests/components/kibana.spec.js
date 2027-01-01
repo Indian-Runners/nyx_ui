@@ -82,4 +82,19 @@ describe('Kibana — short URL du tableau de bord', () => {
     expect(wrapper.vm.computedurl).toContain("mode:absolute,to:'2026-01-02T00:00:00.000Z'")
     expect(wrapper.vm.computedurl).toContain('dash-1')
   })
+
+  it("couvre l'erreur nginx de l'iframe par le message de refus et un bouton Reessayer", async () => {
+    const { wrapper } = await mountKibana()
+
+    wrapper.vm.iframeRefused = true
+    await flushPromises()
+
+    expect(wrapper.find('.iframe-refused').exists()).toBe(true)
+    expect(wrapper.find('.iframe-refused').text()).toContain('Access refused')
+    expect(wrapper.find('iframe').exists()).toBe(true)
+
+    await wrapper.find('.iframe-refused button').trigger('click')
+    expect(wrapper.vm.iframeRefused).toBe(false)
+    expect(wrapper.vm.iframeReloadKey).toBe(1)
+  })
 })

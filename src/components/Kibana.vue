@@ -32,25 +32,43 @@
         </el-row>
 
     </div>
-    <iframe
-      v-else
-      id="kibana-iframe"
-      :src="computedurl"
-      frameborder="0"
-      :width="containerWidth"
-      :height="containerHeight"
-      ref="iframeContent"
-      v-bind:style="iFrameContainerComputed"
-    ></iframe>
+    <template v-else>
+      <iframe
+        :key="iframeReloadKey"
+        id="kibana-iframe"
+        :src="computedurl"
+        frameborder="0"
+        :width="containerWidth"
+        :height="containerHeight"
+        ref="iframeContent"
+        v-bind:style="iFrameContainerComputed"
+        @load="onIframeLoad"
+      ></iframe>
+      <!-- The guard of /kibananyx/ refused the frame: nginx's error page is replaced by a
+           message and a retry, see mixins/iframeGuard.js. -->
+      <div v-if="iframeRefused" class="iframe-refused" :style="iFrameContainerComputed">
+        <el-result
+          icon="warning"
+          :title="$t('ui.iframe_refused_title')"
+          :sub-title="$t('ui.iframe_refused_message')"
+        >
+          <template #extra>
+            <el-button type="primary" @click="retryIframe">{{ $t("ui.iframe_retry") }}</el-button>
+          </template>
+        </el-result>
+      </div>
+    </template>
   </div>
 </template>
 
 <script>
 /* eslint-disable */
 import moment from "moment";
+import iframeGuardMixin from "@/mixins/iframeGuard";
 
 export default {
   name: "Kibana",
+  mixins: [iframeGuardMixin],
   data: () => ({
     computedurl: "",
     ready: false,
@@ -323,5 +341,15 @@ export default {
 <style>
 .kibanatitle {
   font-weight: bolder;
+}
+
+/* Covers the frame when its guard refused it; same fixed geometry as the iframe itself. */
+.iframe-refused {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--el-bg-color, #fff);
+  z-index: 20;
+  overflow: auto;
 }
 </style>
