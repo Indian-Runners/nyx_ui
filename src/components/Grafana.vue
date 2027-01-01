@@ -14,13 +14,28 @@
       <span class="grafana-download-hint">{{ $t('grafana.download_hint') }}</span>
     </div>
     <iframe    
+      :key="iframeReloadKey"
       :src="computedUrl"
       frameborder="0"
       :width="containerWidth"
       :height="containerHeight"
       ref="iframeContent"
       v-bind:style="iFrameContainerComputed"
+      @load="onIframeLoad"
     ></iframe>
+    <!-- The guard of /grafananyx/ refused the frame (expired session or missing privilege):
+         nginx's error page is replaced by a message and a retry, see mixins/iframeGuard.js. -->
+    <div v-if="iframeRefused" class="iframe-refused" :style="iFrameContainerComputed">
+      <el-result
+        icon="warning"
+        :title="$t('ui.iframe_refused_title')"
+        :sub-title="$t('ui.iframe_refused_message')"
+      >
+        <template #extra>
+          <el-button type="primary" @click="retryIframe">{{ $t("ui.iframe_retry") }}</el-button>
+        </template>
+      </el-result>
+    </div>
   </div>
   
 </template>
@@ -32,10 +47,12 @@ import axios from "axios";
 import moment from "moment";
 import { currentTheme } from "@/utils/theme";
 import { withGrafanaTheme } from "@/utils/grafanaTheme";
+import iframeGuardMixin from "@/mixins/iframeGuard";
 
 
 export default {
   name: "External",
+  mixins: [iframeGuardMixin],
   data: () => ({
     url: "",
     downloadLoading: false,
@@ -408,6 +425,16 @@ export default {
    background in dark mode. */
 html.dark .grafana-toolbar {
   border-bottom: 1px solid var(--nyx-border);
+}
+
+/* Covers the frame when its guard refused it; same fixed geometry as the iframe itself. */
+.iframe-refused {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--el-bg-color, #fff);
+  z-index: 20;
+  overflow: auto;
 }
 </style>
 
