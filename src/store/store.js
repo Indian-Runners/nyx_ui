@@ -293,6 +293,10 @@ export default createStore({
       // by `MUST_CHANGE_PASSWORD`, not left open from a previous attempt.
       state.forcePasswordChange = false;
       state.creds = payload.data.cred;
+      // The sign-in answer carries the API version and is what `authResponse` stores: a session
+      // restored at boot replays this mutation, so the backend version survives a reload instead
+      // of being committed only by the sign-in screen.
+      if (payload.data.version) state.apiVersion = payload.data.version;
       // The theme saved on the account prevails: it is applied as soon as the session is restored
       // and copied locally, so that the next load paints just before login.
       if (state.creds.user && state.creds.user.theme) {
