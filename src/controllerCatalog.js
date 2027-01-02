@@ -54,6 +54,10 @@ export const CONTROLLER_PAGES = [
     description: "Instance information: version, Elasticsearch and module status.",
   },
   {
+    name: "K8sMonitor",
+    description: "Kubernetes monitor: pods per node column, grouped by stack (SQL, NoSQL, Redis, broker…).",
+  },
+  {
     name: "LandingPage",
     description: "Empty home page used as the first screen after login.",
   },
