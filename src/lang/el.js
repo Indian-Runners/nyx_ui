@@ -377,7 +377,8 @@ export const messages = {
         group_workers: "Workers NYX",
         group_airport: "Σουίτα αεροδρομίου",
         group_tools: "Εργαλεία",
-        group_other: "Άλλα",
+        group_other: "Άλλα",        group_column: "Ομάδα",
+
         tooltip_namespace: "namespace",
         tooltip_status: "κατάσταση",
         tooltip_restarts: "επανεκκινήσεις",

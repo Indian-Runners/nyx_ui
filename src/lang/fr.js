@@ -487,7 +487,8 @@ export const messages = {
         group_workers: "Workers NYX",
         group_airport: "Suite aéroport",
         group_tools: "Outils",
-        group_other: "Autres",
+        group_other: "Autres",        group_column: "Groupe",
+
         tooltip_namespace: "espace de noms",
         tooltip_status: "état",
         tooltip_restarts: "redémarrages",

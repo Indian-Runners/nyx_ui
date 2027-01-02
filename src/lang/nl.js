@@ -483,7 +483,8 @@ export const messages = {
         group_workers: "NYX-workers",
         group_airport: "Airport-suite",
         group_tools: "Hulpmiddelen",
-        group_other: "Overige",
+        group_other: "Overige",        group_column: "Groep",
+
         tooltip_namespace: "namespace",
         tooltip_status: "status",
         tooltip_restarts: "herstart",
