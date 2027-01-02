@@ -340,6 +340,13 @@ export default {
             });
           }
 
+          if(response.data.version != null) {
+            this.$store.commit({
+              type: "version",
+              data: response.data.version
+            });
+          }
+
         }
       } catch (error) {
         console.warn('Backend API not available:', error.message);

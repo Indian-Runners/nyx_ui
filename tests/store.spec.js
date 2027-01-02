@@ -182,6 +182,19 @@ describe('login mutation', () => {
     expect(store.state.passwordRules.length).toEqual([10, 40])
     expect(store.state.wsObject.check_alive).toBe(true)
   })
+
+  it('copies the API version carried by the sign-in answer, so a restored session keeps it', () => {
+    const payload = loginPayload(['YUL'])
+    payload.data.version = '3.23.9'
+    store.commit('login', payload)
+    expect(store.getters.apiVersion).toBe('3.23.9')
+  })
+
+  it('leaves the API version alone when the sign-in answer does not carry one', () => {
+    store.state.apiVersion = '3.23.9'
+    store.commit('login', loginPayload(['YUL']))
+    expect(store.getters.apiVersion).toBe('3.23.9')
+  })
 })
 
 describe('setTimeRange mutation', () => {
