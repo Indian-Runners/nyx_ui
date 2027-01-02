@@ -1,3 +1,6 @@
+## V3.6.96 02/Jan/2027
+* **Le favicon des onglets est visible sur un fond sombre et se rafraîchit vraiment.** Le SVG du glyphe n'avait aucune couleur de remplissage : un `<path>` est noir par défaut, donc invisible dans une barre d'onglets sombre. Il est désormais rempli avec l'accent du console (`#409eff`), lisible sur fond clair comme sombre. `setFavicon` remplace aussi le nœud `<link rel="icon">` au lieu de réécrire son `href` : les navigateurs qui gardent l'icône chargée avec le document (`favicon.ico`) repeignent l'onglet. Tests : `tests/pageIdentity.spec.js` (+2, 21 cas) ; **1092 tests** (104 fichiers).
+
 ## V3.6.95 02/Jan/2027
 * **Écran « Kubernetes monitor » : les groupes sont alignés verticalement entre les colonnes de nœuds.** La grille affiche une rangée par pile (colonne de libellés à gauche, une cellule par nœud) ; une cellule vide conserve la hauteur de la rangée, donc la même pile se retrouve à la même hauteur dans chaque colonne. Nouvelle clé `k8smonitor.group_column` dans les quatre fichiers de langue. Tests : `tests/components/k8s-monitor.spec.js` (+1, 26 cas) ; **1090 tests** (104 fichiers).
 
