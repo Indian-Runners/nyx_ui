@@ -219,17 +219,31 @@ describe('K8sMonitor — groupes', () => {
 })
 
 describe('K8sMonitor — colonnes par noeud', () => {
-  it('rend une colonne par noeud, triees, avec leurs seuls groupes', async () => {
+  it('rend une colonne par noeud, triee, et une rangee par groupe', async () => {
     axios.post.mockResolvedValue(searchResponse())
     const { wrapper } = await mountMonitor()
 
     expect(wrapper.vm.nodes.map(node => node.name)).toEqual(['demo1', 'demo2', 'demo3'])
     const demo1 = wrapper.vm.nodes[0]
     expect(demo1.count).toBe(5)
-    // ordre de declaration des groupes : longhorn, sql, observability, airport
-    expect(demo1.groups.map(group => group.key)).toEqual(['longhorn', 'sql', 'observability', 'airport'])
-    const observability = demo1.groups.find(group => group.key === 'observability')
-    expect(observability.pods.map(pod => pod.display)).toEqual(['kibana', 'monitor-k8s'])
+    expect(wrapper.vm.gridColumns).toBe('minmax(150px, 190px) repeat(3, minmax(230px, 1fr))')
+    // une rangee par groupe present, dans l'ordre de declaration
+    expect(wrapper.vm.groupRows.map(row => row.key)).toEqual([
+      'longhorn',
+      'system',
+      'sql',
+      'nosql',
+      'broker',
+      'observability',
+      'airport',
+      'tools',
+      'other',
+    ])
+    const observability = wrapper.vm.groupRows.find(row => row.key === 'observability')
+    expect(observability.cells.demo1.map(pod => pod.display)).toEqual(['kibana', 'monitor-k8s'])
+    // demo2 et demo3 ne portent pas ce groupe : leur cellule existe quand meme (rangee alignee)
+    expect(observability.cells.demo2).toBeUndefined()
+    expect(observability.total).toBe(2)
     expect(observability.color).toBe('#00838f')
   })
 
@@ -246,13 +260,28 @@ describe('K8sMonitor — colonnes par noeud', () => {
     expect(demo1.issues).toBe(2)
   })
 
-  it('trie les pods d un groupe par nom affiche', async () => {
+  it('trie les pods d un groupe par nom affiche, noeud par noeud', async () => {
     axios.post.mockResolvedValue(searchResponse())
     const { wrapper } = await mountMonitor()
 
-    const demo3 = wrapper.vm.nodes.find(node => node.name === 'demo3')
-    const sql = demo3.groups.find(group => group.key === 'sql')
-    expect(sql.pods.map(pod => pod.display)).toEqual(['patroni-0'])
+    const sql = wrapper.vm.groupRows.find(row => row.key === 'sql')
+    expect(sql.cells.demo3.map(pod => pod.display)).toEqual(['patroni-0'])
+    expect(sql.cells.demo1.map(pod => pod.display)).toEqual(['etcd-0'])
+    expect(sql.total).toBe(2)
+    expect(sql.cells.demo2).toBeUndefined()
+  })
+
+  it('etale chaque rangee sur toutes les colonnes, meme vides', async () => {
+    axios.post.mockResolvedValue(searchResponse())
+    const { wrapper } = await mountMonitor()
+    await wrapper.vm.$nextTick()
+
+    const rows = wrapper.vm.groupRows.length
+    const nodes = wrapper.vm.nodes.length
+    // une cellule par (groupe, noeud) : les rangees restent alignees verticalement
+    expect(wrapper.findAll('.group-cell').length).toBe(rows * nodes)
+    // les noeuds sans pod du groupe affichent un tiret
+    expect(wrapper.findAll('.group-empty').length).toBeGreaterThan(0)
   })
 
   it('montre un groupe hors liste plutot que de perdre le pod', async () => {
@@ -262,9 +291,10 @@ describe('K8sMonitor — colonnes par noeud', () => {
     wrapper.vm.rows = [
       { id: 'a', name: 'x', display: 'x', namespace: 'nyx', node: 'demo1', status: 'Running', ready: '1/1', restarts: 0, state: 'ok', group: 'legacy', groupLabel: 'legacy' },
     ]
-    const groups = wrapper.vm.nodes[0].groups
-    expect(groups.map(group => group.key)).toEqual(['legacy'])
-    expect(groups[0].pods.length).toBe(1)
+    const rows = wrapper.vm.groupRows
+    expect(rows.map(row => row.key)).toEqual(['legacy'])
+    expect(rows[0].cells.demo1.length).toBe(1)
+    expect(rows[0].total).toBe(1)
   })
 
   it('affiche un message quand aucun pod n est remonte', async () => {
@@ -337,7 +367,7 @@ describe('K8sMonitor — filtre et compteurs', () => {
     expect(emptyKpis.issues.color).toBe('var(--el-text-color-primary, #303133)')
   })
 
-  it('rend les colonnes, les groupes et les pods dans le DOM', async () => {
+  it('rend la grille, les groupes et les pods dans le DOM', async () => {
     axios.post.mockResolvedValue(searchResponse())
     const { wrapper } = await mountMonitor()
     await wrapper.vm.$nextTick()
@@ -348,7 +378,12 @@ describe('K8sMonitor — filtre et compteurs', () => {
     expect(text).toContain('patroni-0')
     expect(text).toContain('NoSQL database')
     expect(text).toContain('nyx-airport-ui')
-    expect(wrapper.findAll('.node-col').length).toBe(3)
+    expect(text).toContain('Group')
+    const grid = wrapper.find('.k8s-grid')
+    expect(grid.exists()).toBe(true)
+    expect(grid.attributes('style')).toContain('grid-template-columns')
+    expect(wrapper.findAll('.node-head').length).toBe(3)
+    expect(wrapper.findAll('.group-head').length).toBe(wrapper.vm.groupRows.length)
     // artemis-slave (0/1) et mystery (Pending) sont marques en danger
     expect(wrapper.findAll('.pod-danger').length).toBe(2)
     expect(wrapper.findAll('.pod-warn').length).toBe(2)

@@ -56,25 +56,29 @@
     </el-row>
 
     <!-- ------------------------------------------------------------------ -->
-    <!-- One column per node: the pods, stacked by stack                    -->
+    <!-- One column per node, one row per stack: every node carries a cell  -->
+    <!-- for every stack, so a stack sits at the same height in all columns -->
     <!-- ------------------------------------------------------------------ -->
-    <div class="nodes-row" v-if="nodes.length">
-      <div class="node-col" v-for="node in nodes" :key="node.name">
-        <div class="node-head">
-          <span class="node-name">{{ node.name }}</span>
-          <span class="node-meta">{{ $t('k8smonitor.pods_count', { n: node.count }) }}</span>
-          <span class="node-issues" v-if="node.issues">{{ $t('k8smonitor.node_issues', { n: node.issues }) }}</span>
+    <div class="k8s-grid" v-if="nodes.length" :style="{ gridTemplateColumns: gridColumns }">
+      <div class="grid-corner">
+        <span class="corner-label">{{ $t('k8smonitor.group_column') }}</span>
+      </div>
+      <div class="node-head" v-for="node in nodes" :key="'head-' + node.name">
+        <span class="node-name">{{ node.name }}</span>
+        <span class="node-meta">{{ $t('k8smonitor.pods_count', { n: node.count }) }}</span>
+        <span class="node-issues" v-if="node.issues">{{ $t('k8smonitor.node_issues', { n: node.issues }) }}</span>
+      </div>
+      <div class="group-row" v-for="row in groupRows" :key="row.key">
+        <div class="group-head">
+          <span class="group-dot" :style="{ backgroundColor: row.color }"></span>
+          <span class="group-label">{{ row.label }}</span>
+          <span class="group-count">{{ row.total }}</span>
         </div>
-        <div class="group-block" v-for="group in node.groups" :key="group.key">
-          <div class="group-head">
-            <span class="group-dot" :style="{ backgroundColor: group.color }"></span>
-            <span class="group-label">{{ group.label }}</span>
-            <span class="group-count">{{ group.pods.length }}</span>
-          </div>
+        <div class="group-cell" v-for="node in nodes" :key="row.key + '-' + node.name">
           <div
             class="pod"
             :class="'pod-' + pod.state"
-            v-for="pod in group.pods"
+            v-for="pod in row.cells[node.name] || []"
             :key="pod.id"
             :title="podTooltip(pod)"
           >
@@ -83,6 +87,7 @@
             <span class="pod-ready">{{ pod.ready }}</span>
             <span class="pod-restarts" v-if="pod.restarts > 0">{{ pod.restarts }}</span>
           </div>
+          <span class="group-empty" v-if="!(row.cells[node.name] || []).length">—</span>
         </div>
       </div>
     </div>
@@ -210,41 +215,65 @@ export default {
     nodes() {
       const byNode = {};
       this.filteredPods.forEach(pod => {
-        if (!byNode[pod.node]) byNode[pod.node] = { count: 0, issues: 0, buckets: {} };
-        const node = byNode[pod.node];
-        node.count += 1;
-        if (pod.state !== "ok") node.issues += 1;
-        if (!node.buckets[pod.group]) node.buckets[pod.group] = [];
-        node.buckets[pod.group].push(pod);
+        if (!byNode[pod.node]) byNode[pod.node] = { name: pod.node, count: 0, issues: 0 };
+        byNode[pod.node].count += 1;
+        if (pod.state !== "ok") byNode[pod.node].issues += 1;
       });
       return Object.keys(byNode)
         .sort((a, b) => this.nodeOrder(a) - this.nodeOrder(b) || a.localeCompare(b))
-        .map(name => {
-          const node = byNode[name];
-          const groups = [];
-          this.groups.forEach(group => {
-            const pods = node.buckets[group.key];
-            if (!pods || !pods.length) return;
-            groups.push({
-              key: group.key,
-              label: group.label,
-              color: group.color,
-              pods: pods.slice().sort(sortPods)
-            });
-          });
-          // A bucket whose key left the group list (configuration reloaded) is still shown,
-          // rather than silently dropped from the node.
-          Object.keys(node.buckets).forEach(key => {
-            if (groups.some(group => group.key === key)) return;
-            groups.push({
-              key,
-              label: key,
-              color: OTHER_GROUP.color,
-              pods: node.buckets[key].slice().sort(sortPods)
-            });
-          });
-          return { name, count: node.count, issues: node.issues, groups };
+        .map(name => byNode[name]);
+    },
+    gridColumns() {
+      // first column: the stack labels; one equal column per node
+      return "minmax(150px, 190px) repeat(" + this.nodes.length + ", minmax(230px, 1fr))";
+    },
+    /**
+     * One row per stack, in the group order. Every node column carries a cell for the row — empty
+     * when that node runs nothing of the stack — so the stacks line up vertically across the
+     * columns and the CSS grid gives each row the height of its tallest cell.
+     */
+    groupRows() {
+      const byGroup = {};
+      this.filteredPods.forEach(pod => {
+        if (!byGroup[pod.group]) byGroup[pod.group] = { total: 0, cells: {} };
+        const bucket = byGroup[pod.group];
+        bucket.total += 1;
+        if (!bucket.cells[pod.node]) bucket.cells[pod.node] = [];
+        bucket.cells[pod.node].push(pod);
+      });
+      const cellsOf = bucket => {
+        const cells = {};
+        Object.keys(bucket.cells).forEach(node => {
+          cells[node] = bucket.cells[node].slice().sort(sortPods);
         });
+        return cells;
+      };
+      const rows = [];
+      this.groups.forEach(group => {
+        const bucket = byGroup[group.key];
+        if (!bucket) return;
+        rows.push({
+          key: group.key,
+          label: group.label,
+          color: group.color,
+          total: bucket.total,
+          cells: cellsOf(bucket)
+        });
+      });
+      // A bucket whose key left the group list (configuration reloaded) is still shown, rather
+      // than silently dropped from the grid.
+      Object.keys(byGroup).forEach(key => {
+        if (rows.some(row => row.key === key)) return;
+        const bucket = byGroup[key];
+        rows.push({
+          key,
+          label: key,
+          color: OTHER_GROUP.color,
+          total: bucket.total,
+          cells: cellsOf(bucket)
+        });
+      });
+      return rows;
     },
     kpis() {
       const neutral = "var(--el-text-color-primary, #303133)";
@@ -526,28 +555,37 @@ export default {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.nodes-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
+.k8s-grid {
+  display: grid;
   margin-top: 8px;
   overflow-x: auto;
-}
-.node-col {
-  flex: 1 1 0;
-  min-width: 250px;
-  padding: 6px 8px 8px 8px;
   border: 1px solid var(--el-border-color-lighter, #ebeef5);
   border-radius: 4px;
   background: var(--el-fill-color-blank, #ffffff);
+}
+/* The row wrapper carries the v-for key without taking part in the grid: its children
+   (the group label and one cell per node) are the grid items of that row. */
+.group-row {
+  display: contents;
+}
+.grid-corner,
+.node-head {
+  padding: 6px 8px;
+  background: var(--el-fill-color-light, #f5f7fa);
+  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
 }
 .node-head {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  padding: 2px 2px 6px 2px;
-  margin-bottom: 6px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-left: 1px solid var(--el-border-color-lighter, #ebeef5);
+}
+.corner-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: #909399;
 }
 .node-name {
   font-size: 13px;
@@ -564,14 +602,12 @@ export default {
   font-weight: 600;
   color: #f56c6c;
 }
-.group-block {
-  margin-bottom: 8px;
-}
 .group-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 2px 0 3px 0;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--el-border-color-extra-light, #f2f6fc);
 }
 .group-dot {
   width: 8px;
@@ -594,6 +630,17 @@ export default {
   margin-left: auto;
   font-size: 11px;
   color: #909399;
+}
+.group-cell {
+  min-width: 0;
+  padding: 4px 6px;
+  border-left: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-bottom: 1px solid var(--el-border-color-extra-light, #f2f6fc);
+}
+.group-empty {
+  color: #c0c4cc;
+  font-size: 11px;
+  line-height: 18px;
 }
 .pod {
   display: flex;
