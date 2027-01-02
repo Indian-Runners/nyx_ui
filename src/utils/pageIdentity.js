@@ -17,6 +17,10 @@ import { library } from '@fortawesome/fontawesome-svg-core'
 
 import { resolveIconAsync } from './fontAwesome'
 
+// The glyph is filled explicitly: an SVG path defaults to black, which disappears on a dark
+// browser tab bar (and only shows on a light one). The console's accent blue reads on both.
+export const FAVICON_FILL = '#409eff'
+
 /** Title for the browser tab: the configured welcome message, or null to keep the page's own. */
 export function pageTitle(config) {
   const welcome = String((config && config.welcome) || '').trim()
@@ -42,6 +46,8 @@ export function faviconSvg(icon) {
     width +
     ' ' +
     height +
+    '" fill="' +
+    FAVICON_FILL +
     '"><path d="' +
     d +
     '"/></svg>'
@@ -62,17 +68,23 @@ export async function faviconHref(iconName, resolve = resolveIconAsync, definiti
   return svg ? 'data:image/svg+xml,' + encodeURIComponent(svg) : null
 }
 
-/** Point the page's `<link rel="icon">` at `href`, creating the link when the document has none. */
+/**
+ * Point the page's `<link rel="icon">` at `href`, replacing any icon link the document carries.
+ *
+ * The node is swapped rather than its `href` rewritten: browsers keep showing the icon they
+ * loaded with the document (here the baked `favicon.ico`) when the attribute of the existing
+ * link changes, while a new node repaints the tab.
+ */
 export function setFavicon(href, doc = document) {
   if (!href) return
-  let link = doc.querySelector('link[rel="icon"]')
-  if (!link) {
-    link = doc.createElement('link')
-    link.setAttribute('rel', 'icon')
-    doc.head.appendChild(link)
-  }
+  doc.querySelectorAll('link[rel*="icon"]').forEach(link => {
+    if (link.parentNode) link.parentNode.removeChild(link)
+  })
+  const link = doc.createElement('link')
+  link.setAttribute('rel', 'icon')
   link.setAttribute('type', 'image/svg+xml')
   link.setAttribute('href', href)
+  doc.head.appendChild(link)
 }
 
 /** Apply the configured welcome message and icon to `document.title` and the favicon. */

@@ -15,6 +15,7 @@ import {
   faviconSvg,
   pageTitle,
   setFavicon,
+  FAVICON_FILL,
 } from '@/utils/pageIdentity'
 
 const PATH = [512, 512, [], 'f121', 'M1 2 L3 4']
@@ -51,6 +52,13 @@ describe('faviconSvg', () => {
     expect(svg).toContain('viewBox="0 0 512 512"')
     expect(svg).toContain('<path d="M1 2 L3 4"/>')
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true)
+  })
+
+  it('fills the glyph so it stays visible on a dark tab bar', () => {
+    // an SVG path defaults to black: invisible on a dark browser tab bar
+    const svg = faviconSvg(code)
+    expect(FAVICON_FILL).toBe('#409eff')
+    expect(svg).toContain('fill="#409eff"')
   })
 
   it('accepts what the FontAwesome library holds (the bare icon array)', () => {
@@ -117,6 +125,19 @@ describe('setFavicon', () => {
     setFavicon('data:image/svg+xml,y')
     const link = document.querySelector('link[rel="icon"]')
     expect(link.getAttribute('href')).toBe('data:image/svg+xml,y')
+  })
+
+  it('replaces the icon link so the browser repaints the tab', () => {
+    document.head.innerHTML =
+      '<title>Welcome to Nyx</title><link rel="shortcut icon" href="favicon.ico"><link rel="icon" href="favicon.ico">'
+    const before = document.querySelector('link[rel="icon"]')
+    setFavicon('data:image/svg+xml,z')
+    const links = document.querySelectorAll('link[rel*="icon"]')
+    expect(links.length).toBe(1)
+    // a new node, not the previous one with a rewritten href
+    expect(links[0]).not.toBe(before)
+    expect(links[0].getAttribute('href')).toBe('data:image/svg+xml,z')
+    expect(links[0].getAttribute('rel')).toBe('icon')
   })
 
   it('does nothing without an href', () => {
